@@ -27,7 +27,8 @@ function connect(info) {
   return {ws,ready};
 }
 for(const [mode,count] of [['1v1',2],['2v2',4]]) {
-  const host=await req('/api/rooms','POST',{username:'Smoke Host',deck,mode});
+  // Creating a room returns HTTP 201; the remaining lobby operations return 200.
+  const host=await req('/api/rooms','POST',{username:'Smoke Host',deck,mode},undefined,201);
   const path='/api/rooms/'+host.room.id; const players=[host];
   assert.equal((await fetch(base+'/room/'+host.room.id)).status,200);
   for(let i=1;i<count;i++) players.push(await req(path+'/join','POST',{username:'Smoke Player '+i,deck}));
