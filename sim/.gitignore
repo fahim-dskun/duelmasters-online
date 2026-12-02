@@ -1,0 +1,4 @@
+.env
+test.go
+__debug_*
+node_modules

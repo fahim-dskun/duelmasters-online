@@ -1,0 +1,363 @@
+@import "tailwindcss";
+@import "../../packages/duel-interface/battle.css";
+
+@source "../src/**/*.{js,jsx,ts,tsx}";
+@source "../../packages/duel-interface/**/*.{js,jsx,ts,tsx}";
+
+:root {
+  --dm-bg-main: #060910;
+  --dm-bg-secondary: #0b1322;
+  --dm-bg-panel: #101b2d;
+  --dm-blue-primary: #00b8f0;
+  --dm-cyan-energy: #38d5ff;
+  --dm-gold: #e5bd65;
+  --dm-crimson: #b91c24;
+  --dm-text-primary: #f0f4ff;
+  --dm-text-secondary: #94a3b8;
+  --dm-border-panel: #24364d;
+  --dm-font-display: "Cinzel", Georgia, "Times New Roman", serif;
+  --dm-font-sans:
+    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    sans-serif;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--dm-bg-main);
+  color: var(--dm-text-primary);
+  font-family: var(--dm-font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgba(0, 184, 240, 0.32);
+  color: #ffffff;
+}
+
+.dm-font-display {
+  font-family: var(--dm-font-display);
+}
+
+/* Layered atmospheric navy-to-black arena entrance */
+.dm-home-bg {
+  position: relative;
+  overflow-x: hidden;
+  background:
+    radial-gradient(
+      ellipse 72% 42% at 50% 14%,
+      rgba(0, 184, 240, 0.14) 0%,
+      rgba(11, 19, 34, 0.72) 52%,
+      transparent 82%
+    ),
+    radial-gradient(
+      ellipse 52% 28% at 50% 16%,
+      rgba(185, 28, 36, 0.08) 0%,
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      var(--dm-bg-secondary) 0%,
+      var(--dm-bg-main) 54%,
+      #04060b 100%
+    );
+}
+
+.dm-home-vignette {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 30%,
+    transparent 45%,
+    rgba(3, 5, 10, 0.76) 100%
+  );
+  z-index: 0;
+}
+
+.dm-home-arcane-ring {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(680px, 130vw);
+  height: auto;
+  transform: translate(-50%, -50%);
+  opacity: 0.14;
+  animation: dm-arcane-spin 85s linear infinite;
+}
+
+.dm-home-logo-aura {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 112%;
+  height: 125%;
+  transform: translate(-50%, -50%);
+  background:
+    radial-gradient(
+      ellipse 55% 48% at 50% 50%,
+      rgba(56, 213, 255, 0.22) 0%,
+      rgba(0, 184, 240, 0.09) 42%,
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 38% 30% at 50% 52%,
+      rgba(185, 28, 36, 0.12) 0%,
+      transparent 70%
+    );
+  filter: blur(18px);
+}
+
+.dm-home-motes {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.dm-home-mote {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(56, 213, 255, 0.75) 0%,
+    rgba(0, 184, 240, 0) 70%
+  );
+  opacity: 0.35;
+  animation: dm-mote-drift 9s ease-in-out infinite;
+}
+
+.dm-home-mote-gold {
+  background: radial-gradient(
+    circle,
+    rgba(229, 189, 101, 0.7) 0%,
+    rgba(229, 189, 101, 0) 70%
+  );
+}
+
+.dm-home-panel {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid var(--dm-border-panel);
+  background: linear-gradient(
+    165deg,
+    rgba(19, 32, 54, 0.86) 0%,
+    rgba(11, 19, 34, 0.9) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 28px rgba(0, 184, 240, 0.03),
+    0 18px 42px -12px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(10px);
+}
+
+.dm-home-panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(229, 189, 101, 0.48),
+    rgba(56, 213, 255, 0.55),
+    rgba(229, 189, 101, 0.48),
+    transparent
+  );
+  pointer-events: none;
+}
+
+.dm-home-input {
+  border-radius: 7px;
+  border: 1px solid var(--dm-border-panel);
+  background: rgba(6, 9, 16, 0.85);
+  color: var(--dm-text-primary);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+.dm-home-input::placeholder {
+  color: #54657d;
+}
+
+.dm-home-input:focus {
+  outline: none;
+  border-color: var(--dm-blue-primary);
+  background: rgba(8, 13, 23, 0.95);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.55),
+    0 0 0 3px rgba(0, 184, 240, 0.18);
+}
+
+.dm-home-btn-primary {
+  border-radius: 7px;
+  border: 1px solid rgba(125, 231, 255, 0.55);
+  background: linear-gradient(
+    180deg,
+    #38d5ff 0%,
+    #00b8f0 48%,
+    #0284c7 100%
+  );
+  color: #04111f;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 6px 20px -4px rgba(0, 184, 240, 0.42);
+  transition:
+    transform 160ms ease,
+    filter 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.dm-home-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 10px 26px -4px rgba(56, 213, 255, 0.52);
+}
+
+.dm-home-btn-primary:active:not(:disabled) {
+  transform: translateY(1px) scale(0.988);
+}
+
+.dm-home-btn-secondary {
+  border-radius: 7px;
+  border: 1px solid rgba(0, 184, 240, 0.45);
+  background: linear-gradient(
+    180deg,
+    rgba(16, 30, 52, 0.94) 0%,
+    rgba(9, 17, 31, 0.98) 100%
+  );
+  color: #d8f3ff;
+  box-shadow:
+    inset 0 1px 0 rgba(56, 213, 255, 0.16),
+    0 4px 14px rgba(0, 0, 0, 0.35);
+  transition:
+    transform 160ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    color 180ms ease;
+}
+
+.dm-home-btn-secondary:hover:not(:disabled) {
+  border-color: var(--dm-cyan-energy);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(56, 213, 255, 0.28),
+    0 0 18px rgba(0, 184, 240, 0.22);
+}
+
+.dm-home-btn-secondary:active:not(:disabled) {
+  transform: translateY(1px) scale(0.988);
+}
+
+.dm-home-mode-btn {
+  border-radius: 7px;
+  transition:
+    transform 160ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    color 180ms ease;
+}
+
+.dm-home-mode-btn:active {
+  transform: scale(0.985);
+}
+
+.dm-home-step-card {
+  border-radius: 9px;
+  border: 1px solid rgba(36, 54, 77, 0.85);
+  background: linear-gradient(
+    180deg,
+    rgba(14, 24, 42, 0.72) 0%,
+    rgba(9, 15, 27, 0.85) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition:
+    border-color 200ms ease,
+    transform 200ms ease;
+}
+
+.dm-home-step-card:hover {
+  border-color: rgba(229, 189, 101, 0.42);
+}
+
+.dm-home-enter {
+  animation: dm-home-fade-up 340ms cubic-bezier(0.2, 0.85, 0.3, 1) both;
+}
+
+.dm-home-enter-delay-1 {
+  animation-delay: 60ms;
+}
+
+.dm-home-enter-delay-2 {
+  animation-delay: 120ms;
+}
+
+.dm-home-enter-delay-3 {
+  animation-delay: 180ms;
+}
+
+@keyframes dm-home-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dm-arcane-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes dm-mote-drift {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(-14px) scale(1.15);
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-home-arcane-ring,
+  .dm-home-mote,
+  .dm-home-enter,
+  .dm-home-enter-delay-1,
+  .dm-home-enter-delay-2,
+  .dm-home-enter-delay-3 {
+    animation: none !important;
+  }
+  .dm-home-btn-primary,
+  .dm-home-btn-secondary,
+  .dm-home-mode-btn,
+  .dm-home-step-card,
+  .dm-home-input {
+    transition: none !important;
+  }
+}

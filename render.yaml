@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: duel-masters
+    runtime: docker
+    plan: free
+    region: ohio
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: secret
+        generateValue: true
+      - key: log_level
+        value: info
+      - key: local_dev
+        value: "false"

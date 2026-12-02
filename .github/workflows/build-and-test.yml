@@ -1,0 +1,75 @@
+name: Verify game
+on:
+  push:
+    branches: [main, master, production]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            packages/duel-interface/package-lock.json
+            web/package-lock.json
+            .dev/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: sim/go.sum
+      - name: Install and compile shared interface
+        run: npm ci --prefix packages/duel-interface && npm run build --prefix packages/duel-interface
+      - name: Build production browser and dev harness
+        run: |
+          npm ci --prefix web
+          npm run build --prefix web
+          npm ci --prefix .dev
+          npm run build --prefix .dev
+      - name: Battle effects and card image tests
+        run: node --test validation/*.test.mjs
+      - name: Go build, vet, tests and race detector
+        working-directory: sim
+        run: |
+          go mod download
+          go build ./cmd/duel-masters
+          go vet ./...
+          go test ./... -count=1 -timeout 180s
+          go test -race ./... -count=1 -timeout 300s
+      - name: Browser fixture checks
+        run: |
+          cd web
+          npx --no-install vite build --config vite.smoke.config.ts
+          cd ..
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python validation/arena-browser-smoke.py --screenshots /tmp/dm-browser-smoke
+      - name: Docker and real WebSocket smoke test
+        run: |
+          docker build -t duel-masters:test .
+          docker run -d --name dm-smoke -p 127.0.0.1:10000:10000 -e PORT=10000 -e local_dev=false -e secret=ci-only-temporary-test-secret-0123456789 duel-masters:test
+          trap 'docker logs dm-smoke; docker rm -f dm-smoke' EXIT
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:10000/api/health; then break; fi
+            sleep 1
+          done
+          node validation/hosted-smoke.mjs
+      - name: Cross-compile Windows executable with browser embedded
+        run: |
+          cp -r web/dist/. sim/api/webdist/
+          mkdir -p dist
+          cd sim
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o ../dist/duel-masters.exe ./cmd/duel-masters
+      - uses: actions/upload-artifact@v4
+        with:
+          name: duel-masters-windows
+          path: dist/duel-masters.exe

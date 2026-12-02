@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+sim/api/webdist/**
+!sim/api/webdist/.gitkeep
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.default
+.git
+.dev
+.github
+.vscode
+validation
+docs
+**/__debug_*
+**/*.log

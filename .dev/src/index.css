@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "../../packages/duel-interface/battle.css";
+
+@source "../src/**/*.{js,jsx,ts,tsx}";
+@source "../../packages/duel-interface/**/*.{js,jsx,ts,tsx}";
