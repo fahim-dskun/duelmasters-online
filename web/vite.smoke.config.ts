@@ -5,6 +5,8 @@ export default mergeConfig(base, defineConfig({
   build: {
     outDir: '../validation/arena-harness-dist',
     emptyOutDir: true,
+    // The Python fixture loads CSS separately from the IIFE script.
+    cssCodeSplit: false,
     rollupOptions: { input: resolve(import.meta.dirname, 'src/arena-harness.tsx'), output: { format: 'iife', inlineDynamicImports: true } },
   },
 }));

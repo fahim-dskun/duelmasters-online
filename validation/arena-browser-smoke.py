@@ -10,6 +10,15 @@ parser.add_argument('--chromium', default=shutil.which('chromium') or shutil.whi
 parser.add_argument('--screenshots', type=Path, default=Path(tempfile.mkdtemp(prefix='dm-arena-')))
 args=parser.parse_args()
 root=args.bundle
+
+def read_single_asset(extension):
+ assets=sorted((root/'assets').glob(f'*.{extension}'))
+ if len(assets)!=1:
+  parser.error(f'Expected exactly one .{extension} file in {root / "assets"}, found {len(assets)}. Rebuild with web/vite.smoke.config.ts.')
+ return assets[0].read_text(encoding='utf-8')
+
+css=read_single_asset('css')
+js=read_single_asset('js')
 args.screenshots.mkdir(parents=True,exist_ok=True)
 def card(i, flags=2):return dict(virtualId=f'c{i}',uid=f'dm01-{i}',name=f'Creature {i}',civilization='water',flags=flags)
 def player(name, offset, hand=False):return dict(username=name,color='#77aaff',deck=28,handCount=5,hand=[card(offset+i) for i in range(5)] if hand else [],shieldzone=[dict(virtualId=f's{offset+i}',uid='backside',flags=0) for i in range(5)],shieldMap={f's{offset+i}':i+1 for i in range(5)},manazone=[card(offset+10+i,1 if i%2==0 else 0) for i in range(5)],graveyard=[card(offset+20)],playzone=[card(offset+30+i,4 if i==0 else 1) for i in range(3)])
@@ -28,7 +37,7 @@ with sync_playwright() as pw:
   errors=[];sent=[];socket=[]
   page.on('pageerror',lambda e:errors.append(str(e)))
   page.set_content('<meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div>')
-  page.add_style_tag(content=next((root/'assets').glob('*.css')).read_text())
+  page.add_style_tag(content=css)
   # This is an isolated fixture: all networking is in-memory and no external site is visited.
   page.evaluate("""({state,svg}) => {
     window.__messages=[];window.__fixtures=[];
@@ -40,12 +49,13 @@ with sync_playwright() as pw:
     const orig=HTMLImageElement.prototype.setAttribute;
     HTMLImageElement.prototype.setAttribute=function(n,v){return orig.call(this,n,n==='src'&&String(v).startsWith('https://scans.shobu.io/')?img:v)};
   }""",{'state':state,'svg':svg})
-  page.add_script_tag(content=next((root/'assets').glob('*.js')).read_text())
+  page.add_script_tag(content=js)
   page.locator('.dm-arena').wait_for(timeout=10000)
   page.set_default_timeout(6000)
   page.wait_for_timeout(200)
   def send(data):page.evaluate('d=>window.__send(d)',data)
   def messages():return page.evaluate('window.__messages')
+  check(page.locator('.dm-arena').evaluate("el => getComputedStyle(el).getPropertyValue('--dm-surface').trim()")!='',f'{w}x{h} battle stylesheet loaded')
   check(page.locator('.dm-zone').count()==7,f'{w}x{h} seven zones rendered')
   check(page.evaluate('document.documentElement.scrollWidth === innerWidth'),f'{w}x{h} no horizontal page overflow')
   check(page.locator('.dm-effect-notice').count()==0,f'{w}x{h} no effects on first snapshot')
