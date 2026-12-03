@@ -1,5 +1,6 @@
 import { cardImageUrl } from "./cardImages";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Opening, TurnClock } from "./Opening";
 import { useDuel } from "./useDuel";
 import { cardHasFlag, PLAYABLE_FLAG, TAP_ABILITY_FLAG, TAPPED_FLAG } from "./types";
 import type {
@@ -170,7 +171,7 @@ function ForfeitButton({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       aria-label="Forfeit"
       title="Forfeit"
-      className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md bg-gray-800 text-red-500 transition-colors hover:bg-gray-700 hover:text-red-400"
+      className="dm-icon-button flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors"
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -242,6 +243,7 @@ function TeamArenaStrip({
 type ActiveEffect = BattleEffect & { id: number };
 const effectLabels: Record<BattleEffectKind, string> = {
   summon: "Creature summoned",
+  mana: "Mana charged",
   spell: "Spell cast",
   death: "Creature lost",
   combat: "Creature battle",
@@ -251,6 +253,7 @@ const effectLabels: Record<BattleEffectKind, string> = {
 };
 const effectSymbols: Record<BattleEffectKind, string> = {
   summon: "✦",
+  mana: "◈",
   spell: "◇",
   death: "✧",
   combat: "⚔",
@@ -364,6 +367,7 @@ export function Duel({
     sendAction,
     sendChat,
     state,
+    opening,
     opponentDisconnected,
     reconnecting,
   } = useDuel({
@@ -661,7 +665,7 @@ export function Duel({
         window.removeEventListener("pointercancel", handlePointerCancel);
       };
     }
-  }, [dragState, dropZone, dragStartPosition, displayedEnemySeat, state?.myTurn]);
+  }, [dragState, dropZone, dragStartPosition, displayedEnemySeat, state?.myTurn, state?.turnId]);
 
   useEffect(() => {
     if (connected) {
@@ -669,11 +673,14 @@ export function Duel({
     }
   }, [connected]);
 
+  if (opening && !duelFinished) {
+    return <Opening opening={opening} connected={connected} muted={muted} onToggleSound={toggleSound} onChoice={choice => send({ header: "opening_choice", phase: opening.phase, round: opening.round, ...choice })} />;
+  }
   if (!state || !boardOpponent) {
-    return <div className="min-h-screen flex items-center justify-center bg-[#101523] text-sky-100">
-      <div className="rounded-2xl border border-sky-500/20 bg-slate-900/90 px-8 py-7 text-center shadow-2xl">
-        <div className="text-lg font-semibold tracking-wide">Duel Masters · Arena</div>
-        <p className="mt-2 text-sm text-slate-400">Connecting to the duel table…</p>
+    return <div className="min-h-screen flex items-center justify-center bg-[#060910] text-[#f0f4ff]">
+      <div className="rounded-xl border border-[#24364d] bg-[#0b1322] px-8 py-7 text-center shadow-2xl">
+        <div className="text-lg font-bold tracking-wide">Duel Masters · Arena</div>
+        <p className="mt-2 text-sm text-[#94a3b8]">Connecting to the duel table…</p>
       </div>
     </div>;
   }
@@ -896,16 +903,20 @@ export function Duel({
     const ownInteractive = !isSpectating && !state.me.eliminated && state.myTurn && (zone === "hand" || zone === "myPlayzone");
     const field = zone === "myPlayzone" || zone === "opponentPlayzone";
     const shield = zone === "myShieldzone" || zone === "opponentShieldzone";
+    const mana = zone === "myManazone" || zone === "opponentManazone";
     const localEffects = field
       ? effects.filter(
           (e) =>
-            (e.player === player.username && e.kind !== "combat") ||
+            (e.player === player.username && e.kind !== "combat" && e.kind !== "mana") ||
             (e.kind === "combat" && e.targetPlayer === player.username),
         )
       : shield
         ? effects.filter((e) => e.kind === "shield_break" && e.player === player.username)
-        : [];
+        : mana
+          ? effects.filter((e) => e.kind === "mana" && e.player === player.username)
+          : [];
     const summonCivsMap = new Map<string, Civilization[]>();
+    const manaCivsMap = new Map<string, Civilization[]>();
     const combatRoleMap = new Map<string, "attacker" | "defender" | "blocker">();
     if (field) {
       for (const e of effects) {
@@ -922,9 +933,18 @@ export function Duel({
           }
         }
       }
+    } else if (mana) {
+      for (const e of localEffects) {
+        if (e.card?.virtualId) {
+          manaCivsMap.set(
+            e.card.virtualId,
+            e.civilizations?.length ? e.civilizations : cardCivilizations(e.card),
+          );
+        }
+      }
     }
     const color = getDropZoneColor(zone);
-    return <section className={`dm-zone ${field ? "dm-zone-field" : ""} ${zone === "hand" ? "dm-zone-hand" : ""} ${zone.startsWith("opponent") ? "dm-zone-enemy" : "dm-zone-friendly"} ${color ? `dm-drop-${color}` : ""} ${dropZone === zone ? "dm-drop-active" : ""}`} data-dropzone={zone} aria-label={`${label} (${cards.length})`}>
+    return <section className={`dm-zone ${field ? "dm-zone-field" : ""} ${mana ? "dm-zone-mana" : ""} ${zone === "hand" ? "dm-zone-hand" : ""} ${zone.startsWith("opponent") ? "dm-zone-enemy" : "dm-zone-friendly"} ${color ? `dm-drop-${color}` : ""} ${dropZone === zone ? "dm-drop-active" : ""}`} data-dropzone={zone} aria-label={`${label} (${cards.length})`}>
       <div className="dm-zone-label"><span>{label}</span><b>{cards.length}</b></div>
       <div className="dm-zone-scroll custom-scrollbar"><div className="dm-zone-cards">
         {cards.length ? cards.map(CreateCard({
@@ -932,6 +952,8 @@ export function Duel({
           selected: id => ownInteractive && id === selectedCardId,
           summonIds: new Set(localEffects.filter(e => e.kind === "summon").map(e => e.card?.virtualId)),
           summonCivsMap,
+          manaIds: new Set(localEffects.filter(e => e.kind === "mana").map(e => e.card?.virtualId)),
+          manaCivsMap,
           combatRoleMap,
           inHand: zone === "hand",
           onDragStart: handleCardDragStart,
@@ -939,9 +961,10 @@ export function Duel({
         })) : <span className="dm-empty">{field ? "No creatures" : zone === "hand" ? "No cards in hand" : "Empty"}</span>}
       </div></div>
       {localEffects.filter(e => e.kind !== "summon").slice(-2).map(e => {
-        const civs: (Civilization | "default")[] = e.kind === "spell"
-          ? (e.civilizations?.length ? e.civilizations : ["water"])
-          : [];
+        const civs: (Civilization | "default")[] =
+          e.kind === "spell" || e.kind === "mana"
+            ? (e.civilizations?.length ? e.civilizations : ["water"])
+            : [];
         return <div aria-hidden="true" className={`dm-zone-fx dm-zone-fx-${e.kind} ${civs[0] ? `dm-civ-${civs[0]}` : ""}`} key={e.id}>
           {e.kind === "death" && e.card && <img src={cardImageUrl(e.card.uid)} alt="" />}
           {e.kind === "spell" ? (
@@ -950,6 +973,11 @@ export function Duel({
                 <i/><i/><i/><i/><i/><i/>
               </span>
             ))
+          ) : e.kind === "mana" ? (
+            <>
+              <span className="dm-mana-sweep" />
+              <i/><i/><i/><i/><i/><i/>
+            </>
           ) : e.kind === "attack_blocked" ? (
             <>
               <span className="dm-barrier-arc" />
@@ -998,7 +1026,7 @@ export function Duel({
               : "dm-sidebar"
           }
         >
-          <div className="dm-brand"><span className="dm-brand-mark">◇</span><div><strong>DUEL MASTERS</strong><small>ARENA / MATCH CHANNEL</small></div></div>
+          <div className="dm-brand"><span className="dm-brand-mark">◇</span><div><strong>DUEL MASTERS</strong><small>ARENA / V2.5</small></div></div>
           {isCompact && (
             <div className="flex shrink-0 items-center justify-between">
               <span className="text-sm font-semibold">Chat</span>
@@ -1133,6 +1161,7 @@ export function Duel({
                 <span className="dm-phase-wait">{state.me.eliminated ? "ELIMINATED · WATCHING" : "OPPONENT TURN"}</span>
               )}
             </div>
+            <TurnClock deadline={state.localTurnDeadline} />
             <div className="dm-tools">
               {isCompact && <button type="button" className="dm-icon-button" aria-label="Open chat" title="Open chat" onClick={() => { playUiClick(); setChatOpen(true); }}>☰</button>}
               <button type="button" className="dm-icon-button" onClick={toggleSound} aria-label={muted ? "Unmute battle sounds" : "Mute battle sounds"} title={muted ? "Unmute battle sounds" : "Mute battle sounds"} aria-pressed={muted}>
@@ -1141,6 +1170,7 @@ export function Duel({
               {!isSpectating && !state.me.eliminated && <ForfeitButton onClick={() => { playUiClick(); setConfirmForfeit(true); }} />}
             </div>
           </header>
+          {opponentDisconnected && state.turnId && <div className="dm-clock-disconnect" role="status">A duelist disconnected. The turn clock continues.</div>}
           <TeamArenaStrip state={state} activeEffectPlayers={activeEffectPlayers} onPreview={(uid, name) => setPreviewCard({imageId: uid, name})} />
           {state.teamDuel && state.otherOpponent && <div className="dm-enemy-switch">
             <span className="dm-eyebrow">Enemy board</span>
@@ -1230,13 +1260,13 @@ export function Duel({
 
           {duelFinished && (
             <div className="mt-4 grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-slate-700/70 bg-slate-900/70 px-3.5 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Turns</div>
-                <div className="mt-0.5 text-base font-bold text-slate-100">{duelFinished.turns}</div>
+              <div className="rounded-lg border border-[#24364d] bg-[#060910]/70 px-3.5 py-2.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#94a3b8]">Turns</div>
+                <div className="mt-0.5 text-base font-bold text-[#f0f4ff]">{duelFinished.turns}</div>
               </div>
-              <div className="rounded-xl border border-slate-700/70 bg-slate-900/70 px-3.5 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Duration</div>
-                <div className="mt-0.5 text-base font-bold text-slate-100">{formatDuration(duelFinished.durationSeconds)}</div>
+              <div className="rounded-lg border border-[#24364d] bg-[#060910]/70 px-3.5 py-2.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#94a3b8]">Duration</div>
+                <div className="mt-0.5 text-base font-bold text-[#f0f4ff]">{formatDuration(duelFinished.durationSeconds)}</div>
               </div>
             </div>
           )}
@@ -1309,7 +1339,7 @@ export function Duel({
       </Popup>
 
       <Popup
-        visible={opponentDisconnected}
+        visible={opponentDisconnected && !state.turnId}
         title={state.teamDuel ? "Duelist Disconnected" : "Opponent Disconnected"}
         maxWidth="500px"
         closeOnOutsideClick={false}
@@ -1421,6 +1451,8 @@ function CreateCard(
     inHand?: boolean;
     summonIds?: Set<string | undefined>;
     summonCivsMap?: Map<string, Civilization[]>;
+    manaIds?: Set<string | undefined>;
+    manaCivsMap?: Map<string, Civilization[]>;
     combatRoleMap?: Map<string, "attacker" | "defender" | "blocker">;
     onDragStart?: (
       virtualId: string,
@@ -1446,6 +1478,8 @@ function CreateCard(
         key={card.virtualId}
         summonEffect={options.summonIds?.has(card.virtualId)}
         summonCivs={options.summonCivsMap?.get(card.virtualId)}
+        manaEffect={options.manaIds?.has(card.virtualId)}
+        manaCivs={options.manaCivsMap?.get(card.virtualId)}
         combatRole={options.combatRoleMap?.get(card.virtualId) ?? null}
         inHand={options.inHand}
         rotated={rotated}

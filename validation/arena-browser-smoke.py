@@ -2,7 +2,7 @@ from playwright.sync_api import sync_playwright
 from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
-import threading, json, copy, re, sys
+import threading, json, copy, re, sys, time
 import argparse, tempfile, shutil, os
 parser=argparse.ArgumentParser()
 parser.add_argument('--bundle', type=Path, default=Path(__file__).resolve().parent/'arena-harness-dist')
@@ -55,6 +55,26 @@ with sync_playwright() as pw:
   page.wait_for_timeout(200)
   def send(data):page.evaluate('d=>window.__send(d)',data)
   def messages():return page.evaluate('window.__messages')
+  # Inject the pre-duel opening screen and check actual accessible controls.
+  now=int(time.time()*1000)
+  opening=dict(header='opening',phase='nominate',round=1,deadline=now+10000,serverNow=now,teamDuel=True,seat=1,players={'1':'Astra','2':'Nova','3':'Orion','4':'Vega'},representatives=[0,0],vote=0,pick='',locked=[False,False],result=['',''],winner=-1,starter='')
+  send(opening);page.locator('.dm-opening').wait_for()
+  page.get_by_role('button',name='Nova Teammate').click()
+  check(any(d.get('header')=='opening_choice' and d.get('vote')==2 for d in messages()),f'{w}x{h} nomination sends correct seat')
+  opening.update(phase='choose',representatives=[1,3],vote=2)
+  send(opening);page.get_by_role('button',name='Rock',exact=True).wait_for()
+  check(page.evaluate('document.documentElement.scrollWidth === innerWidth'),f'{w}x{h} opening fits viewport')
+  page.screenshot(path=str(args.screenshots/f'opening-{w}x{h}.png'))
+  page.get_by_role('button',name='Rock',exact=True).click()
+  check(any(d.get('header')=='opening_choice' and d.get('pick')=='rock' for d in messages()),f'{w}x{h} rock sends correct round')
+  opening.update(pick='rock',locked=[True,False]);send(opening)
+  check(page.get_by_role('button',name='Rock',exact=True).is_disabled(),f'{w}x{h} locked move disabled')
+  opening.update(phase='reveal',result=['rock','scissors'],winner=0,starter='Astra');send(opening)
+  page.get_by_text('Astra goes first!').wait_for()
+  send({'header':'opening_done'})
+  timed_state=copy.deepcopy(state);timed_state.update(turnId=1,serverNow=now,turnDeadline=now+60000)
+  send({'header':'state_update','state':timed_state});page.locator('.dm-turn-clock').wait_for()
+  check(page.locator('.dm-turn-clock').is_visible(),f'{w}x{h} turn clock visible')
   check(page.locator('.dm-arena').evaluate("el => getComputedStyle(el).getPropertyValue('--dm-surface').trim()")!='',f'{w}x{h} battle stylesheet loaded')
   check(page.locator('.dm-zone').count()==7,f'{w}x{h} seven zones rendered')
   check(page.evaluate('document.documentElement.scrollWidth === innerWidth'),f'{w}x{h} no horizontal page overflow')
@@ -70,6 +90,8 @@ with sync_playwright() as pw:
   check(page.locator('.dm-effect-notice').count()==0,f'{w}x{h} no optimistic effect')
   next_state=copy.deepcopy(state);next_state['me']['playzone'].append(next_state['me']['hand'].pop(0));next_state['me']['handCount']-=1
   send({'header':'state_update','state':next_state});page.locator('.dm-card-summon').wait_for();check(page.locator('.dm-effect-summon').count()==1,f'{w}x{h} summon effect')
+  next_state['me']['manazone'].append(next_state['me']['hand'].pop(0));next_state['me']['handCount']-=1
+  send({'header':'state_update','state':next_state});page.locator('.dm-card-mana').wait_for();page.locator('.dm-zone-fx-mana').wait_for();check(page.locator('.dm-effect-mana').count()==1,f'{w}x{h} mana effect')
   send({'header':'chat','sender':'Server_3','message':'Orion casted the spell Test Spell','color':'#ccc'});page.locator('.dm-zone-fx-spell').wait_for();check(page.locator('.dm-effect-spell').count()==1,f'{w}x{h} spell effect')
   dying=next_state['opponent']['playzone'].pop(0);next_state['opponent']['graveyard'].append(dying);send({'header':'state_update','state':next_state});page.locator('.dm-zone-fx-death').wait_for();check(page.locator('.dm-effect-death').count()==1,f'{w}x{h} death effect')
   page.get_by_role('button',name='Mute battle sounds').click();check(page.get_by_role('button',name='Unmute battle sounds').get_attribute('aria-pressed')=='true',f'{w}x{h} sound toggle')

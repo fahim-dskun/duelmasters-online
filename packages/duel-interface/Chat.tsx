@@ -328,14 +328,14 @@ function ChatComponent({
       </div>
 
       {/* Input area */}
-      <div className="p-2">
+      <div className="border-t border-[#24364d] p-2">
         <input
           type="text"
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onKeyPress={handleKeyPress}
           placeholder="Type to chat"
-          className="text-sm w-full bg-black/30 text-white placeholder-gray-400 rounded-md px-3 py-2 outline-none focus:ring-1 focus:ring-white/30"
+          className="text-sm w-full rounded-md border border-[#24364d] bg-[#060910]/85 text-[#f0f4ff] placeholder-[#64748b] px-3 py-2 outline-none focus:border-[#00b8f0] focus:ring-2 focus:ring-[#00b8f0]/20"
         />
       </div>
     </div>

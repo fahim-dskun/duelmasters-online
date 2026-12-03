@@ -35,7 +35,7 @@ jobs:
           npm run build --prefix web
           npm ci --prefix .dev
           npm run build --prefix .dev
-      - name: Battle effects and card image tests
+      - name: Battle effects, card images and storage tests
         run: node --test validation/*.test.mjs
       - name: Go build, vet, tests and race detector
         working-directory: sim
@@ -53,6 +53,7 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
           python validation/arena-browser-smoke.py --screenshots /tmp/dm-browser-smoke
+          python validation/lobby-browser-smoke.py
       - name: Docker and real WebSocket smoke test
         run: |
           docker build -t duel-masters:test .

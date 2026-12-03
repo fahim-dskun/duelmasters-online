@@ -5,8 +5,10 @@ import (
 	"duel-masters/game/cnd"
 	"duel-masters/game/family"
 	"duel-masters/game/match"
+	"duel-masters/server"
 	"duel-masters/tests/scenario"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -62,12 +64,7 @@ func TestNecrodragonBryzenaga(t *testing.T) {
 		scn, player, _ := setupNecrodragonBryzenagaTest(t)
 		triggers := setNecrodragonBryzenagaTestShields(t, scn, player, necrodragonBryzenagaTriggerUID, 2)
 
-		promptStart, err := scn.MessageCount(player)
-		require.NoError(t, err)
-		bryzenaga := playNecrodragonBryzenagaExpectingPrompt(t, scn, player)
-
-		action, err := scn.LatestAction(player, promptStart)
-		require.NoError(t, err)
+		bryzenaga, action := playNecrodragonBryzenagaExpectingPrompt(t, scn, player)
 		assert.True(t, action.Cancellable, "using a shield trigger is optional")
 		offered := make([]string, 0, len(action.Cards))
 		for _, card := range action.Cards {
@@ -90,6 +87,7 @@ func TestNecrodragonBryzenaga(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, scn.CancelAction(player))
 		require.NoError(t, scn.WaitForMessage(player, declineStart, "state_update"))
+		require.NoError(t, scn.WaitForEventLoop())
 
 		assert.Equal(t, match.BATTLEZONE, triggers[0].Zone, "the played trigger was summoned for free")
 		assert.Equal(t, match.HAND, triggers[1].Zone, "the declined trigger stays in hand")
@@ -162,20 +160,46 @@ func playNecrodragonBryzenaga(t *testing.T, scn *scenario.TestScenario, player *
 
 	bryzenaga := prepareNecrodragonBryzenaga(t, scn, player)
 	require.NoError(t, scn.ActionPlayCard(player, bryzenaga.ID))
+	require.NoError(t, scn.WaitForEventLoop())
 	require.Equal(t, match.BATTLEZONE, bryzenaga.Zone)
 
 	return bryzenaga
 }
 
-// playNecrodragonBryzenagaExpectingPrompt is the same but leaves the shield
-// trigger prompt outstanding for the caller to answer.
-func playNecrodragonBryzenagaExpectingPrompt(t *testing.T, scn *scenario.TestScenario, player *match.PlayerReference) *match.Card {
+// playNecrodragonBryzenagaExpectingPrompt is the same but waits for and returns
+// the shield trigger prompt that ResolveShieldTriggers opens.
+//
+// ResolveShieldTriggers broadcasts a state_update before sending the shield
+// trigger action, so ActionPlayCard can return on that state_update before the
+// trigger action is written; waiting for the second action since playStart
+// skips the mana-payment action that ActionPlayCard already answered.
+func playNecrodragonBryzenagaExpectingPrompt(t *testing.T, scn *scenario.TestScenario, player *match.PlayerReference) (*match.Card, *server.ActionMessage) {
 	t.Helper()
 
 	bryzenaga := prepareNecrodragonBryzenaga(t, scn, player)
+	playStart, err := scn.MessageCount(player)
+	require.NoError(t, err)
+
 	require.NoError(t, scn.ActionPlayCard(player, bryzenaga.ID))
 
-	return bryzenaga
+	require.Eventually(t, func() bool {
+		headers, err := scn.MessageHeaders(player, playStart)
+		if err != nil {
+			return false
+		}
+		actions := 0
+		for _, header := range headers {
+			if header == "action" {
+				actions++
+			}
+		}
+		return actions >= 2
+	}, 2*time.Second, time.Millisecond)
+
+	action, err := scn.LatestAction(player, playStart)
+	require.NoError(t, err)
+
+	return bryzenaga, action
 }
 
 func prepareNecrodragonBryzenaga(t *testing.T, scn *scenario.TestScenario, player *match.PlayerReference) *match.Card {

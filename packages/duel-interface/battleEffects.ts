@@ -9,6 +9,7 @@ import type {
 
 export type BattleEffectKind =
   | "summon"
+  | "mana"
   | "spell"
   | "death"
   | "combat"
@@ -35,7 +36,8 @@ export type BattleSoundKind =
   | "deck_remove"
   | "deck_save"
   | "room_create"
-  | "room_join";
+  | "room_join"
+  | "rps_swoosh";
 
 export type Civilization = "fire" | "water" | "nature" | "light" | "darkness";
 
@@ -61,6 +63,7 @@ export interface BattleSoundCue {
 export interface SoundStateOptions {
   skipDrawPlayers?: ReadonlySet<string>;
   skipDiscardPlayers?: ReadonlySet<string>;
+  skipManaPlayers?: ReadonlySet<string>;
   castSpellCounts?: ReadonlyMap<string, number>;
 }
 
@@ -263,6 +266,30 @@ export function spellEffect(state: MatchState, message: ChatMessage): BattleEffe
   return { kind: "spell", player: player.username, name };
 }
 
+/** Compare successive server snapshots for cards entering any player's manazone. */
+export function manaEffects(previous: MatchState, next: MatchState): BattleEffect[] {
+  const effects: BattleEffect[] = [];
+  const prevPlayers = publicPlayers(previous);
+  for (const player of publicPlayers(next)) {
+    const old = prevPlayers.find((p) => p.username === player.username);
+    if (!old) continue;
+    const before = new Set(old.manazone.map((c) => c.virtualId));
+    for (const card of player.manazone) {
+      if (!before.has(card.virtualId)) {
+        const civs = cardCivilizations(card);
+        effects.push({
+          kind: "mana",
+          player: player.username,
+          name: card.name,
+          card,
+          ...(civs.length > 0 ? { civilizations: civs } : {}),
+        });
+      }
+    }
+  }
+  return effects;
+}
+
 /** Detect draw and discard sound cues from confirmed server system logs. */
 export function soundEffectsFromChat(
   state: MatchState,
@@ -304,9 +331,11 @@ export function soundEffectsFromState(
     const old = prevPlayers.find((p) => p.username === player.username);
     if (!old) continue;
 
-    const oldManaIds = new Set(old.manazone.map((c) => c.virtualId));
-    if (player.manazone.some((c) => !oldManaIds.has(c.virtualId))) {
-      cues.push({ kind: "mana", player: player.username });
+    if (!options.skipManaPlayers?.has(player.username)) {
+      const oldManaIds = new Set(old.manazone.map((c) => c.virtualId));
+      if (player.manazone.some((c) => !oldManaIds.has(c.virtualId))) {
+        cues.push({ kind: "mana", player: player.username });
+      }
     }
 
     if (
@@ -458,7 +487,7 @@ export class BattleAudio {
           this.playDiscard(ctx, now);
           break;
         case "mana":
-          this.playMana(ctx, now);
+          this.playMana(ctx, now, normalizeCivilizations(options?.civilizations));
           break;
         case "shield_break":
           this.playShieldBreak(ctx, now);
@@ -483,6 +512,11 @@ export class BattleAudio {
             { f: 587.33, end: 590, at: 0, dur: 0.12, vol: 0.036, type: "sine" },
             { f: 880, end: 884, at: 0.065, dur: 0.2, vol: 0.032, type: "triangle" },
           ]);
+          break;
+        case "rps_swoosh":
+          for (const at of [0, 0.24, 0.48]) {
+            this.playNoise(ctx, now, { at, dur: 0.19, vol: 0.047, filterType: "bandpass", freq: 440, endFreq: 1800, q: 0.85 });
+          }
           break;
         case "ui_click":
           this.playTones(ctx, now, [
@@ -765,21 +799,54 @@ export class BattleAudio {
     ]);
   }
 
-  private playMana(ctx: AudioContext, now: number) {
-    // Ascending energy charge + crystalline lock-in ping.
-    this.playTones(ctx, now, [
-      { f: 220, end: 440, at: 0, dur: 0.21, vol: 0.048, type: "sine" },
-      { f: 330, end: 660, at: 0.015, dur: 0.21, vol: 0.034, type: "triangle" },
-      { f: 880, end: 884, at: 0.145, dur: 0.14, vol: 0.028, type: "sine" },
-    ]);
+  private playMana(ctx: AudioContext, now: number, civs: Civilization[] = []) {
+    // Tactile card placement swoosh + ascending crystalline mana lock-in chord.
     this.playNoise(ctx, now, {
       at: 0,
-      dur: 0.19,
-      vol: 0.026,
+      dur: 0.16,
+      vol: 0.03,
       filterType: "bandpass",
-      freq: 620,
-      endFreq: 2400,
-      q: 2.5,
+      freq: 520,
+      endFreq: 1950,
+      q: 2.2,
+    });
+    this.playTones(ctx, now, [
+      { f: 293.66, end: 587.33, at: 0, dur: 0.18, vol: 0.044, type: "sine" },
+      { f: 440, end: 880, at: 0.02, dur: 0.18, vol: 0.032, type: "triangle" },
+      { f: 1174.66, end: 1180, at: 0.11, dur: 0.16, vol: 0.028, type: "sine" },
+    ]);
+    if (civs.length === 0) return;
+
+    const scale = 1 / Math.sqrt(civs.length);
+    civs.forEach((civ, index) => {
+      const start = now + 0.04 + index * 0.035;
+      switch (civ) {
+        case "fire":
+          this.playTones(ctx, start, [
+            { f: 523.25, end: 783.99, at: 0, dur: 0.14, vol: 0.024 * scale, type: "triangle" },
+          ]);
+          break;
+        case "water":
+          this.playTones(ctx, start, [
+            { f: 987.77, end: 1318.5, at: 0, dur: 0.16, vol: 0.022 * scale, type: "sine" },
+          ]);
+          break;
+        case "nature":
+          this.playTones(ctx, start, [
+            { f: 392.0, end: 587.33, at: 0, dur: 0.17, vol: 0.026 * scale, type: "sine" },
+          ]);
+          break;
+        case "light":
+          this.playTones(ctx, start, [
+            { f: 1318.5, end: 1760, at: 0, dur: 0.16, vol: 0.02 * scale, type: "sine" },
+          ]);
+          break;
+        case "darkness":
+          this.playTones(ctx, start, [
+            { f: 246.94, end: 369.99, at: 0, dur: 0.18, vol: 0.026 * scale, type: "triangle" },
+          ]);
+          break;
+      }
     });
   }
 

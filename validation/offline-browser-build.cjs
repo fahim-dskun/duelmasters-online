@@ -13,7 +13,8 @@ function resolve(name,base){
 function visit(file){
  if(modules.has(file))return modules.get(file).id;
  const id=modules.size, mod={id,code:'',map:{}};modules.set(file,mod);
- let source=fs.readFileSync(file,'utf8');
+ let source=/\.(png|webp|jpg|svg)$/.test(file)?'module.exports='+JSON.stringify('data:image/'+(file.endsWith('.svg')?'svg+xml':path.extname(file).slice(1))+';base64,'+fs.readFileSync(file).toString('base64')):fs.readFileSync(file,'utf8');
+ source=source.replaceAll('import.meta.env.VITE_CARD_IMAGE_BASE','undefined');
  if(/\.tsx?$/.test(file))source=ts.transpileModule(source,{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
  // Only production branch dependencies of the npm CJS entrypoints are needed.
  if(file.includes('/node_modules/')) source=source.replace(/if\s*\(process\.env\.NODE_ENV === ['"]production['"]\)\s*\{([\s\S]*?)\}\s*else\s*\{([\s\S]*?)\}/g,'$1');
@@ -41,5 +42,6 @@ function visit(file){
  const out=path.join(root,harness?'validation/arena-harness-dist':'web/dist');fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(path.join(out,'assets'),{recursive:true});
  fs.writeFileSync(path.join(out,'assets',jsName),bundle);fs.writeFileSync(path.join(out,'assets',cssName),css);
  const html=fs.readFileSync('web/index.html','utf8').replace('<script type="module" src="/src/main.tsx"></script>',`<script defer src="/assets/${jsName}"></script>\n    <link rel="stylesheet" href="/assets/${cssName}">`);
- fs.writeFileSync(path.join(out,'index.html'),html);console.log('Built',modules.size,'modules',jsName,cssName,bundle.length,css.length);
+ fs.writeFileSync(path.join(out,'index.html'),html);
+ if(!harness)fs.cpSync(path.join(root,'web/public'),out,{recursive:true});console.log('Built',modules.size,'modules',jsName,cssName,bundle.length,css.length);
 })().catch(e=>{console.error(e);process.exitCode=1});

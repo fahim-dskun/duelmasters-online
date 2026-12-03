@@ -94,7 +94,29 @@ export interface PlayerState {
 }
 
 // MatchState stores information about the current state of the match in the eyes of a given player
+export type OpeningPick = "rock" | "paper" | "scissors";
+export interface OpeningState {
+  phase: "nominate" | "choose" | "reveal";
+  round: number;
+  deadline: number;
+  serverNow: number;
+  localDeadline: number;
+  teamDuel: boolean;
+  seat: number;
+  players: Record<number, string>;
+  representatives: [number, number];
+  vote: number;
+  pick: string;
+  locked: [boolean, boolean];
+  result: [string, string];
+  winner: number;
+  starter: string;
+}
 export interface MatchState {
+  turnDeadline?: number;
+  serverNow?: number;
+  turnId?: number;
+  localTurnDeadline?: number;
   myTurn: boolean;
   hasAddedManaThisRound: boolean;
   hasAttackedThisRound: boolean;

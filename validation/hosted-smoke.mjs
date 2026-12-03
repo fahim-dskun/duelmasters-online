@@ -9,39 +9,109 @@ async function req(path, method='GET', body, token, expected=200) {
   const text=await res.text(); assert.equal(res.status,expected,`${method} ${path}: ${text.slice(0,200)}`);
   return text ? JSON.parse(text) : null;
 }
-const health=await req('/api/health'); assert.equal(health.webReady,true); assert.equal(health.localDev,false); assert.ok(health.cards>0);
+const health=await req('/api/health'); assert.equal(health.version,"2.5"); assert.equal(health.webReady,true); assert.equal(health.localDev,false); assert.ok(health.cards>0);
 const html=await fetch(base+'/'); assert.equal(html.status,200); const source=await html.text(); assert.match(source,/<div id="root">/);
 for (const [,path] of source.matchAll(/(?:src|href)="(\/assets\/[^\"]+)"/g)) {const asset=await fetch(base+path); assert.equal(asset.status,200);}
 assert.equal((await fetch(base+'/assets/missing-test.js')).status,404);
+const favicon=await fetch(base+'/arena-icon-v201.png'); assert.equal(favicon.status,200); assert.match(favicon.headers.get('content-type'),/image\/png/); assert.match(source,/arena-icon-v201\.png/);
 assert.equal((await fetch(base+'/api/health',{headers:{Origin:'https://untrusted.example'}})).status,403);
 const cards=await req('/api/cards'); assert.equal(cards.length,health.cards); assert.ok(cards.some(c=>c.text?.length));
 const deck=cards.slice(0,10).flatMap(c=>Array(4).fill(c.uid)); assert.equal(deck.length,40);
 function connect(info) {
   const ws=new WebSocket(base.replace(/^http/,'ws')+'/ws/'+info.matchId+'?duelToken='+encodeURIComponent(info.duelToken));
-  const ready=new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(new Error('No state update received')),15000);
-    ws.addEventListener('open',()=>ws.send(JSON.stringify({header:'join_match'})));
-    ws.addEventListener('message',e=>{const m=JSON.parse(e.data); if(m.header==='state_update'){clearTimeout(timer);resolve(m.state);}});
-    ws.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('WebSocket failed'));});
-  });
-  return {ws,ready};
+  const messages=[];
+  ws.addEventListener('open',()=>ws.send(JSON.stringify({header:'join_match'})));
+  ws.addEventListener('message',e=>messages.push(JSON.parse(e.data)));
+  const send=(data)=>ws.send(JSON.stringify(data));
+  async function waitFor(predicate, timeout=20000) {
+    const until=Date.now()+timeout;
+    while(Date.now()<until) {
+      const found=messages.find(predicate); if(found) return found;
+      if(ws.readyState===WebSocket.CLOSED) throw new Error('Socket closed before expected message');
+      await new Promise(r=>setTimeout(r,25));
+    }
+    throw new Error('Expected WebSocket message missing; received: '+messages.map(m=>m.header).slice(-15).join(','));
+  }
+  return {ws,messages,send,waitFor};
 }
+const opening=(phase,round)=>m=>m.header==='opening'&&m.phase===phase&&m.round===round;
+const board=(id)=>m=>m.header==='state_update'&&m.state.turnId===id;
+const choice=(c,phase,round,payload)=>c.send({header:'opening_choice',phase,round,...payload});
+const privateHost=await req('/api/rooms','POST',{username:'Private Smoke',mode:'1v1'},undefined,201);
+assert.equal(privateHost.room.public,false);
+assert.ok(!(await req('/api/rooms')).some(r=>r.id===privateHost.room.id));
+await req('/api/rooms/'+privateHost.room.id+'/seat','DELETE',undefined,privateHost.token,204);
 for(const [mode,count] of [['1v1',2],['2v2',4]]) {
   // Creating a room returns HTTP 201; the remaining lobby operations return 200.
-  const host=await req('/api/rooms','POST',{username:'Smoke Host',deck,mode},undefined,201);
+  const host=await req('/api/rooms','POST',{username:'Smoke Host',deck,mode,public:true},undefined,201);
   const path='/api/rooms/'+host.room.id; const players=[host];
+  const listed=(await req('/api/rooms')).find(r=>r.id===host.room.id); assert.equal(listed.mode,mode); assert.equal(listed.maxPlayers,count); assert.equal(listed.playerCount,1); assert.deepEqual(Object.keys(listed).sort(),['createdAt','id','maxPlayers','mode','name','playerCount']);
   assert.equal((await fetch(base+'/room/'+host.room.id)).status,200);
   for(let i=1;i<count;i++) players.push(await req(path+'/join','POST',{username:'Smoke Player '+i,deck}));
+  assert.ok(!(await req('/api/rooms')).some(r=>r.id===host.room.id));
   await req(path+'/start','POST',undefined,players[1].token,403);
   const room=await req(path+'/start','POST',undefined,host.token); assert.equal(room.started,true);
   const tokens=await Promise.all(players.map(p=>req(path+'/token','POST',undefined,p.token)));
   tokens.push(await req(path+'/spectate','POST'));
   const connections=tokens.map(connect);
   try {
-    const states=await Promise.all(connections.map(c=>c.ready));
+    let reps=[1,2];
+    if(mode==='2v2') {
+      await Promise.all(connections.map(c=>c.waitFor(opening('nominate',1))));
+      // Team A conflicts; Team B agrees to nominate B2. The latter's win
+      // must still open with B1, preserving the original cyclic turn order.
+      for(let i=0;i<count;i++) choice(connections[i],'nominate',1,{vote:i<2?i+1:4});
+      const selected=await connections[0].waitFor(opening('choose',1));
+      reps=selected.representatives;
+      assert.ok([1,2].includes(reps[0])); assert.equal(reps[1],4);
+      const nonRep=connections[reps[0]===1?1:0];
+      choice(nonRep,'choose',1,{pick:'paper'}); // must be ignored
+    }
+    await Promise.all(connections.map(c=>c.waitFor(opening('choose',1))));
+    const A=connections[reps[0]-1], B=connections[reps[1]-1];
+    choice(A,'choose',1,{pick:'rock'});
+    const locked=await B.waitFor(m=>opening('choose',1)(m)&&m.locked[0]);
+    assert.equal(locked.pick,''); assert.deepEqual(locked.result,['','']);
+    choice(A,'choose',1,{pick:'paper'}); // duplicate must not overwrite
+    choice(B,'choose',1,{pick:'rock'});
+    const draw=await connections[0].waitFor(opening('reveal',1));
+    assert.equal(draw.winner,-1);assert.deepEqual(draw.result,['rock','rock']);
+    await Promise.all(connections.map(c=>c.waitFor(opening('choose',2))));
+    let round=2;
+    if(mode==='1v1') {
+      // Let B time out; A's choice stays locked and B receives a valid move.
+      choice(A,'choose',round,{pick:'rock'});
+      const auto=await A.waitFor(opening('reveal',round),15000);
+      assert.equal(auto.result[0],'rock');assert.ok(['rock','paper','scissors'].includes(auto.result[1]));
+      if(auto.winner===-1) { round++;await Promise.all(connections.map(c=>c.waitFor(opening('choose',round))));choice(A,'choose',round,{pick:'rock'});choice(B,'choose',round,{pick:'scissors'}); }
+    } else {
+      choice(A,'choose',round,{pick:'rock'});choice(B,'choose',round,{pick:'paper'});
+    }
+    const result=await connections[0].waitFor(opening('reveal',round));
+    assert.ok(result.winner>=0);
+    const states=(await Promise.all(connections.map(c=>c.waitFor(board(1))))).map(m=>m.state);
     assert.equal(states.at(-1).spectator,true);
     assert.equal(Boolean(states[0].teamDuel),mode==='2v2');
-    console.log('PASS',mode,'room, deck, tokens, player and spectator WebSockets');
+    const startSeat=result.winner===0?1:mode==='1v1'?2:3;
+    assert.equal(states[0].activeSeat,startSeat);
+    assert.ok(states[0].turnDeadline-states[0].serverNow<=60000 && states[0].turnDeadline-states[0].serverNow>55000);
+    const order=mode==='1v1'?[1,2]:[1,3,2,4];
+    const expectedNext=order[(order.indexOf(startSeat)+1)%order.length];
+    if(mode==='1v1') {
+      // Full real-time idle timeout, no client command.
+      const next=await connections[0].waitFor(board(2),70000);
+      assert.equal(next.state.activeSeat,expectedNext);
+    } else {
+      connections[startSeat-1].send({header:'end_turn',turnId:1});
+      const next=await connections[0].waitFor(board(2)); assert.equal(next.state.activeSeat,expectedNext);
+    }
+    await Promise.all(connections.map(c=>c.waitFor(board(2))));
+    connections[expectedNext-1].send({header:'end_turn',turnId:1}); // stale ID rejected
+    await new Promise(r=>setTimeout(r,250)); assert.ok(!connections[0].messages.some(board(3)));
+    connections[expectedNext-1].send({header:'end_turn',turnId:2});
+    const next=await connections[0].waitFor(board(3));
+    assert.equal(next.state.activeSeat,order[(order.indexOf(expectedNext)+1)%order.length]);
+    console.log('PASS',mode,'room, RPS (tie/timeout/nomination), turn clock, stale commands and spectator WebSockets');
   } finally { for(const c of connections) c.ws.close(); }
 }
 console.log('PASS hosted UI, health, assets and origin checks');

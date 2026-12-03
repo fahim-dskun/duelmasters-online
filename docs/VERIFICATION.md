@@ -1,3 +1,40 @@
+# V2.5 verification — current source update
+
+| Check | Result |
+|---|---|
+| Shared interface TypeScript | PASS |
+| Web TypeScript | PASS |
+| Standalone Go opening-rule tests | PASS — 3 tests covering 9 move outcomes, nominations, authorization and deadlines |
+| Node regression tests | PASS — 12/12, including the added RPS sound case |
+| Offline test-only frontend and arena fixture bundles | PASS |
+| Chromium simulated-WebSocket browser fixture | PASS — 79 assertions at 1440×900, 390×844, 320×568 and 844×390; opening controls, clock and prior effects |
+| Production Vite build | BLOCKED — Linux Rollup native dependency missing |
+| Full Go compilation, tests, vet and race check | BLOCKED — required modules not cached; Go proxy DNS/network unavailable |
+| Real server multiplayer / full timeout effects / Windows EXE | NOT RUN — verify on a clean build or CI |
+
+The existing CI workflow now includes an expanded hosted WebSocket smoke test. The new full-package turn-clock tests have not run here. No live deployment was made. Rebuild both the frontend and server before testing. The 60-second timeout defaults are a gameplay policy, not a guarantee that every card interaction has been exhaustively tested. See [V2.5 rules and checks](V2.5.md).
+
+---
+
+# V2.01 verification — current update
+
+| Check | Result |
+|---|---|
+| Shared interface TypeScript compile | PASS |
+| Production web TypeScript compile | PASS |
+| Node tests (battle effects, image configuration, browser-storage unit fixture) | PASS — 12/12 |
+| Offline test-only frontend bundling | PASS — used existing compiled CSS plus new directory CSS |
+| Real Chromium public-room and storage fixture | BLOCKED — browser navigation denied by environment; added to CI |
+| Production Vite build | BLOCKED — supplied Windows dependencies lack Linux Rollup native module |
+| Go API tests, full suite, vet, race and executable | BLOCKED — missing dependencies and Go module proxy DNS/network failures |
+| Hosted WebSocket, Windows EXE, actual 1v1/2v2 game | NOT RUN — requires clean build/host |
+
+No live deployment was made. Storage verification is code review plus unit fixtures, not a completed live multi-browser test. `validation/lobby-browser-smoke.py` and `sim/api/public_rooms_test.go` are new regression tests; `validation/hosted-smoke.mjs` now also checks directory privacy, capacity, and favicon serving. Run GitHub Actions before publication. The normal release must use Vite and Go, not the offline test-only bundler. The archive intentionally excludes stale executable and generated web bundles; rebuild both together.
+
+---
+
+## Earlier V2.0 verification (historical, not evidence that V2.01 passed)
+
 # Verification report — deployment candidate
 
 Tested in the preparation environment on the cleaned source with Node 22.16 and Go 1.23.2. Source-only bundle; no production deployment or publication was performed.

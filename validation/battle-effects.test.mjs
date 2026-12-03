@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   battleEventToEffectAndSounds,
   boardEffects,
+  manaEffects,
   spellEffect,
   soundEffectsFromChat,
   soundEffectsFromState,
@@ -78,6 +79,15 @@ test('soundEffectsFromChat and soundEffectsFromState detect draw, discard, mana 
   afterMana.me.manazone.push(afterMana.me.hand.pop());
   afterMana.me.handCount=1;
   assert.deepEqual(soundEffectsFromState(before,afterMana),[{kind:'mana',player:'Alpha'}]);
+  assert.deepEqual(soundEffectsFromState(before,afterMana,{skipManaPlayers:new Set(['Alpha'])}),[]);
+
+  const manaFx=manaEffects(before,afterMana);
+  assert.equal(manaFx.length,1);
+  assert.equal(manaFx[0].kind,'mana');
+  assert.equal(manaFx[0].player,'Alpha');
+  assert.equal(manaFx[0].card?.virtualId,'h2');
+  assert.deepEqual(manaFx[0].civilizations,['water']);
+  assert.deepEqual(manaEffects(afterMana,structuredClone(afterMana)),[]);
 
   // Cast spell moved to graveyard is NOT classified as a discard when cast count matches
   const afterSpell=structuredClone(before);
@@ -113,6 +123,7 @@ test('synthesized audio supports lobby events, draw/discard/mana, and all civili
   for (const kind of [
     'room_create',
     'room_join',
+    'rps_swoosh',
     'draw',
     'discard',
     'mana',
@@ -145,6 +156,11 @@ test('synthesized audio supports lobby events, draw/discard/mana, and all civili
     const beforeSpell=oscCalls.length;
     audio.play('spell',{civilizations:[civ]});
     assert.ok(oscCalls.length>beforeSpell, `expected spell oscillator tones for ${civ}`);
+
+    ctx.currentTime+=1;
+    const beforeMana=oscCalls.length;
+    audio.play('mana',{civilizations:[civ]});
+    assert.ok(oscCalls.length>beforeMana, `expected mana oscillator tones for ${civ}`);
   }
 
   // Multicolored card staggers each civilization layer (+0.045s offset)

@@ -3,6 +3,7 @@ import {
   battleEventToEffectAndSounds,
   boardEffects,
   cardCivilizations,
+  manaEffects,
   soundEffectsFromChat,
   soundEffectsFromState,
   spellEffect,
@@ -17,6 +18,7 @@ import {
   ChatMessage,
   DuelFinishedMessage,
   MatchState,
+  OpeningState,
   ShowCardsMessage,
   WaitMessage,
   WarningMessage,
@@ -60,6 +62,7 @@ export function useDuel({
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const [opening, setOpening] = useState<OpeningState | null>(null);
   const [state, setState] = useState<MatchState | null>(null);
   const [duelFinished, setDuelFinished] = useState<DuelFinishedMessage | null>(
     null,
@@ -165,8 +168,18 @@ export function useDuel({
           const data = JSON.parse(event.data);
 
           switch (data.header) {
+            case "opening":
+              setOpening({ ...data, localDeadline: Date.now() + Math.max(0, data.deadline - data.serverNow) });
+              break;
+            case "opening_done":
+              setOpening(null);
+              break;
             case "state_update": {
               const next: MatchState = data.state;
+              if (next.turnDeadline && next.serverNow) {
+                next.localTurnDeadline = Date.now() + Math.max(0, next.turnDeadline - next.serverNow);
+                setOpening(null);
+              }
               if (previousState) {
                 for (const effect of boardEffects(previousState, next)) {
                   effectRef.current?.(effect);
@@ -183,9 +196,20 @@ export function useDuel({
                     });
                   }
                 }
+                const manaPlayers = new Set<string>();
+                for (const effect of manaEffects(previousState, next)) {
+                  manaPlayers.add(effect.player);
+                  effectRef.current?.(effect);
+                  soundRef.current?.({
+                    kind: "mana",
+                    player: effect.player,
+                    civilizations: effect.civilizations,
+                  });
+                }
                 for (const cue of soundEffectsFromState(previousState, next, {
                   skipDrawPlayers: recentChatDrawPlayers,
                   skipDiscardPlayers: recentChatDiscardPlayers,
+                  skipManaPlayers: manaPlayers,
                   castSpellCounts: recentCastCounts,
                 })) {
                   soundRef.current?.(cue);
@@ -378,27 +402,27 @@ export function useDuel({
   };
 
   const sendEndTurn = () => {
-    send({ header: "end_turn" });
+    send({ header: "end_turn", turnId: state?.turnId });
   };
 
   const sendAddToBattlezone = (virtualId: string) => {
-    send({ header: "add_to_playzone", virtualId });
+    send({ header: "add_to_playzone", turnId: state?.turnId, virtualId });
   };
 
   const sendAddToManazone = (virtualId: string) => {
-    send({ header: "add_to_manazone", virtualId });
+    send({ header: "add_to_manazone", turnId: state?.turnId, virtualId });
   };
 
   const sendAttackPlayer = (virtualId: string, targetSeat?: number) => {
-    send({ header: "attack_player", virtualId, targetSeat });
+    send({ header: "attack_player", turnId: state?.turnId, virtualId, targetSeat });
   };
 
   const sendAttackCreature = (virtualId: string, targetSeat?: number) => {
-    send({ header: "attack_creature", virtualId, targetSeat });
+    send({ header: "attack_creature", turnId: state?.turnId, virtualId, targetSeat });
   };
 
   const sendTapAbility = (virtualId: string) => {
-    send({ header: "tap_ability", virtualId });
+    send({ header: "tap_ability", turnId: state?.turnId, virtualId });
   };
 
   const sendResign = () => {
@@ -422,6 +446,7 @@ export function useDuel({
     connected,
     error,
     state,
+    opening,
     duelFinished,
     opponentDisconnected,
     reconnecting,

@@ -3,6 +3,7 @@ import {
   getBattleAudio,
   isBattleAudioMuted,
   playUiClickSound,
+  setBattleAudioMuted,
 } from "../../../packages/duel-interface";
 import duelMastersLogo from "../../../images/DuelMasters_Logo.png";
 import { api, errorMessage } from "../api";
@@ -12,7 +13,7 @@ import {
   saveNickname,
   saveSession,
 } from "../storage";
-import type { Health, LastResult, RoomMode } from "../types";
+import type { Health, LastResult, PublicRoomSummary, RoomMode } from "../types";
 import { Footer } from "./Footer";
 
 interface HomeProps {
@@ -38,10 +39,16 @@ const AMBIENT_MOTES = [
 export function Home({ onOpenRoom }: HomeProps) {
   const [nickname, setNickname] = useState(() => loadNickname());
   const [mode, setMode] = useState<RoomMode>("1v1");
+  const [isPublic, setIsPublic] = useState(false);
   const [joinCode, setJoinCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
+  const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
+  const [roomsStatus, setRoomsStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [muted, setMuted] = useState(() => isBattleAudioMuted());
+  const nameEntered = Boolean(nickname.trim()) && !["server", "spectator"].includes(nickname.trim().toLowerCase());
   const [healthError, setHealthError] = useState(false);
   const [lastResult] = useState<LastResult | null>(() => {
     try {
@@ -85,6 +92,52 @@ export function Home({ onOpenRoom }: HomeProps) {
     };
   }, []);
 
+  // Discovery is enabled after a player enters a display name. Never send
+  // that name (or their saved deck library) just to browse the directory.
+  useEffect(() => {
+    if (!nameEntered) return;
+    let stopped = false;
+    let timer: number | undefined;
+    const controller = new AbortController();
+    const refresh = async () => {
+      try {
+        const rooms = await api.publicRooms(controller.signal);
+        if (!stopped) {
+          setPublicRooms(rooms);
+          setRoomsStatus("ready");
+        }
+      } catch {
+        if (!stopped) setRoomsStatus("error");
+      } finally {
+        if (!stopped) timer = window.setTimeout(refresh, 4000);
+      }
+    };
+    void refresh();
+    return () => {
+      stopped = true;
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [nameEntered, refreshKey]);
+
+  const toggleSound = () => {
+    const next = !muted;
+    setMuted(next);
+    setBattleAudioMuted(next);
+    if (!next) {
+      const audio = getBattleAudio();
+      audio.unlock();
+      audio.play("ui_click");
+    }
+  };
+
+  const openPublicRoom = (roomId: string) => {
+    if (!nameEntered) return;
+    playUiClickSound();
+    saveNickname(nickname.trim());
+    onOpenRoom(roomId);
+  };
+
   const createRoom = async () => {
     playUiClickSound();
     const name = nickname.trim();
@@ -99,7 +152,7 @@ export function Home({ onOpenRoom }: HomeProps) {
     setError(null);
     try {
       const deck = loadPrimaryDeck();
-      const response = await api.createRoom(name, deck?.cards, mode);
+      const response = await api.createRoom(name, deck?.cards, mode, isPublic);
       audio.play("room_create");
       saveNickname(name);
       saveSession({ roomId: response.room.id, token: response.token });
@@ -182,7 +235,31 @@ export function Home({ onOpenRoom }: HomeProps) {
         ))}
       </div>
 
-      <div className="relative z-10 mx-auto flex w-full max-w-[1060px] flex-1 flex-col">
+      <div className="relative z-10 mx-auto flex w-full max-w-[1040px] flex-1 flex-col">
+        <div className="mb-1 flex justify-end">
+          <button
+            type="button"
+            onClick={toggleSound}
+            aria-label={muted ? "Unmute sounds" : "Mute sounds"}
+            aria-pressed={muted}
+            title={muted ? "Sound off" : "Sound on"}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#24364d] bg-[#0b1322]/80 px-2.5 py-1.5 text-xs font-medium text-[#94a3b8] transition hover:border-[#38d5ff]/50 hover:text-[#f0f4ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38d5ff]"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M11 5 6 9H3v6h3l5 4V5z" />
+              {muted ? (
+                <path d="m16 9 6 6m0-6-6 6" />
+              ) : (
+                <>
+                  <path d="M15 9a4 4 0 0 1 0 6" />
+                  <path d="M18 6a8 8 0 0 1 0 12" />
+                </>
+              )}
+            </svg>
+            <span>{muted ? "Muted" : "Sound"}</span>
+          </button>
+        </div>
+
         {/* Hero with logo centerpiece */}
         <header className="dm-home-enter relative mb-5 text-center sm:mb-6">
           <div className="relative mx-auto inline-flex max-w-full flex-col items-center">
@@ -251,8 +328,7 @@ export function Home({ onOpenRoom }: HomeProps) {
           </div>
 
           <p className="relative z-10 mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-[#94a3b8]">
-            Create a room, share one link with friends, forge 40-card decks, and
-            duel directly in the browser—no accounts or installs required.
+            Play Duel Masters in your browser. Set a player name, forge a 40-card deck, and create or join any room.
           </p>
         </header>
 
@@ -278,8 +354,8 @@ export function Home({ onOpenRoom }: HomeProps) {
             </div>
             <p className="mt-1 text-sm text-[#94a3b8]">
               {mode === "1v1"
-                ? "Host a head-to-head duel. Share the link and start once both players are ready."
-                : "Host a four-player team battle. Share the link and start when all four seats are ready."}
+                ? "Host a head-to-head duel and share the invite link."
+                : "Host a four-player team battle and share the invite link."}
             </p>
 
             <div className="mt-4">
@@ -317,7 +393,7 @@ export function Home({ onOpenRoom }: HomeProps) {
                         </span>
                         <span
                           aria-hidden="true"
-                          className={`h-2 w-2 rounded-full transition-colors ${
+                          className={`h-2 w-2 shrink-0 rounded-full transition-colors ${
                             active
                               ? "bg-[#38d5ff] shadow-[0_0_8px_#38d5ff]"
                               : "bg-[#24364d]"
@@ -333,16 +409,79 @@ export function Home({ onOpenRoom }: HomeProps) {
               </div>
             </div>
 
+            <fieldset className="mt-4">
+              <legend className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">
+                Room Visibility
+              </legend>
+              <div className="mt-1.5 grid grid-cols-2 gap-2.5">
+                {([
+                  [false, "visibility-private", "Private", "Unlisted · Link or code only"],
+                  [true, "visibility-public", "Public", "Listed · Visible in lobby"],
+                ] as const).map(([value, inputId, label, subtitle]) => {
+                  const active = isPublic === value;
+                  return (
+                    <div
+                      key={label}
+                      className={`dm-home-mode-btn relative border px-3 py-2.5 text-left focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#38d5ff] ${
+                        active
+                          ? "border-[#00b8f0] bg-[#00b8f0]/14 text-[#f0f4ff] shadow-[inset_0_1px_0_rgba(56,213,255,0.28),0_0_16px_rgba(0,184,240,0.16)]"
+                          : "border-[#24364d] bg-[#060910]/70 text-[#94a3b8] hover:border-[#38d5ff]/40 hover:text-[#f0f4ff]"
+                      }`}
+                    >
+                      <input
+                        id={inputId}
+                        type="radio"
+                        name="visibility"
+                        checked={active}
+                        onChange={() => {
+                          playUiClickSound();
+                          setIsPublic(value);
+                        }}
+                        className="sr-only"
+                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor={inputId}
+                          className="cursor-pointer text-sm font-bold tracking-tight after:absolute after:inset-0"
+                        >
+                          {label}
+                        </label>
+                        <span
+                          aria-hidden="true"
+                          className={`h-2 w-2 shrink-0 rounded-full transition-colors ${
+                            active
+                              ? "bg-[#38d5ff] shadow-[0_0_8px_#38d5ff]"
+                              : "bg-[#24364d]"
+                          }`}
+                        />
+                      </div>
+                      <div className="mt-0.5 text-[11px] opacity-80">
+                        {subtitle}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </fieldset>
+
             <label
               className="mt-4 block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]"
               htmlFor="nickname"
             >
-              Your Player Name
+              Player Name
             </label>
             <input
               id="nickname"
               value={nickname}
-              onChange={(event) => setNickname(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+                setNickname(value);
+                saveNickname(value.trim());
+                if (!value.trim() || ["server", "spectator"].includes(value.trim().toLowerCase())) {
+                  setPublicRooms([]);
+                  setRoomsStatus("loading");
+                }
+              }}
               maxLength={24}
               placeholder="e.g. Shobu"
               autoComplete="nickname"
@@ -359,7 +498,7 @@ export function Home({ onOpenRoom }: HomeProps) {
             </button>
 
             <p className="mt-auto pt-3 text-xs text-[#64748b]">
-              Your saved deck is attached automatically if you have one.
+              Your saved deck attaches automatically if you have one.
             </p>
           </section>
 
@@ -373,8 +512,7 @@ export function Home({ onOpenRoom }: HomeProps) {
               </span>
             </div>
             <p className="mt-1 text-sm text-[#94a3b8]">
-              Paste the invite link your host shared, or enter the room code to
-              claim an open seat.
+              Paste an invite link or room code from your host to claim an open seat.
             </p>
 
             <form onSubmit={joinRoom} className="mt-4 flex flex-1 flex-col">
@@ -391,9 +529,8 @@ export function Home({ onOpenRoom }: HomeProps) {
                 placeholder="https://…/room/AbC123 or AbC123"
                 className="dm-home-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
               />
-              <p className="mt-2.5 text-xs text-[#94a3b8]/80">
-                Your player name from the create panel carries over when
-                joining.
+              <p className="mt-2.5 text-xs text-[#94a3b8]/85">
+                Your player name carries over automatically when joining.
               </p>
 
               <button
@@ -415,16 +552,60 @@ export function Home({ onOpenRoom }: HomeProps) {
           </div>
         )}
 
+        <section aria-labelledby="public-rooms-heading" className="dm-home-panel dm-public-directory mt-4 p-5 sm:p-6">
+          <div className="dm-public-heading">
+            <div>
+              <h2 id="public-rooms-heading" className="dm-font-display text-lg font-bold tracking-wide text-[#f0f4ff]">
+                Public Rooms
+              </h2>
+              <p className="mt-0.5 text-sm text-[#94a3b8]">
+                Open matches on this server. Refreshes automatically.
+              </p>
+            </div>
+            {nameEntered && (
+              <button
+                type="button"
+                className="dm-home-btn-secondary cursor-pointer px-3 py-1.5 text-xs font-semibold"
+                onClick={() => {
+                  playUiClickSound();
+                  setRoomsStatus("loading");
+                  setRefreshKey((n) => n + 1);
+                }}
+              >
+                Refresh
+              </button>
+            )}
+          </div>
+          {!nameEntered ? <p className="dm-public-empty">Enter your player name above to browse public rooms.</p> : <>
+            {roomsStatus === "loading" && <p role="status" className="dm-public-empty">Loading public rooms…</p>}
+            {roomsStatus === "error" && <p role="status" className="dm-public-empty">Could not refresh public rooms. Retrying automatically.</p>}
+            {roomsStatus === "ready" && <div className="dm-public-groups">
+              {(["1v1", "2v2"] as const).map((format) => {
+                const rooms = publicRooms.filter((room) => room.mode === format);
+                return <div key={format} className="dm-public-group">
+                  <h3 className="dm-public-format">{format} <span>{format === "1v1" ? "Solo duel" : "Team battle"}</span></h3>
+                  {rooms.length === 0 ? <p className="dm-public-empty">No open {format} rooms.</p> : <ul className="dm-public-list">
+                    {rooms.map((room) => <li key={room.id} className="dm-public-room">
+                      <div className="dm-public-room-details"><strong>{room.name}</strong><span>{room.playerCount}/{room.maxPlayers} players · {room.maxPlayers - room.playerCount} open</span></div>
+                      <button type="button" className="dm-home-btn-secondary cursor-pointer px-3 py-1.5 text-xs font-semibold" onClick={() => openPublicRoom(room.id)} aria-label={`Open ${room.name}`}>Join</button>
+                    </li>)}
+                  </ul>}
+                </div>;
+              })}
+            </div>}
+          </>}
+        </section>
+
         {/* Instructional steps */}
         <section
           aria-label="How to play"
-          className="dm-home-enter dm-home-enter-delay-2 mt-5 grid gap-3 sm:grid-cols-3"
+          className="dm-home-enter dm-home-enter-delay-2 mt-4 grid gap-3 sm:grid-cols-3"
         >
           {[
             {
               step: "01",
               title: "Create",
-              description: "Name your room and share the invite link.",
+              description: "Choose a mode and visibility, then share the invite link.",
               icon: (
                 <svg
                   aria-hidden="true"

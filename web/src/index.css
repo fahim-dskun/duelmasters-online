@@ -361,3 +361,19 @@ body {
     transition: none !important;
   }
 }
+
+/* Public room directory: responsive without changing the battle interface. */
+.dm-public-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.dm-public-groups { display: grid; grid-template-columns: minmax(0,1fr); gap: .85rem; margin-top: .85rem; }
+.dm-public-group { border: 1px solid var(--dm-border-panel); border-radius: 8px; padding: .8rem; min-width: 0; background: rgba(6, 9, 16, 0.7); }
+.dm-public-format { color: var(--dm-cyan-energy); font-size: .875rem; font-weight: 700; }
+.dm-public-format span { color: var(--dm-text-secondary); font-weight: 400; margin-left: .5rem; }
+.dm-public-empty { color: var(--dm-text-secondary); font-size: .85rem; margin-top: .65rem; }
+.dm-public-list { display: grid; gap: .5rem; margin-top: .65rem; max-height: 24rem; overflow-y: auto; }
+.dm-public-room { display: flex; align-items: center; justify-content: space-between; gap: .65rem; padding: .65rem .75rem; border: 1px solid var(--dm-border-panel); border-radius: 7px; background: rgba(11, 19, 34, 0.85); transition: border-color 160ms ease; }
+.dm-public-room:hover { border-color: rgba(56, 213, 255, 0.35); }
+.dm-public-room-details { min-width: 0; display: grid; gap: .15rem; overflow-wrap: anywhere; }
+.dm-public-room-details strong { font-size: .875rem; color: var(--dm-text-primary); }
+.dm-public-room-details span { font-size: .75rem; color: var(--dm-text-secondary); }
+.dm-public-room button { flex-shrink: 0; }
+@media (min-width: 768px) { .dm-public-groups { grid-template-columns: repeat(2,minmax(0,1fr)); } }

@@ -54,6 +54,12 @@ type Match struct {
 	Visible           bool `json:"visible"`
 	Step              interface{}
 
+	arenaRules     bool
+	opening        *openingState
+	turnDeadline   atomic.Int64
+	turnGeneration atomic.Uint64
+	turnTimer      *time.Timer
+
 	StartingPlayerID    string
 	PlayerSelectingToss string
 	TossPrediction      int
@@ -1088,7 +1094,8 @@ func (m *Match) BroadcastState() {
 			Seat:           p.Player.Turn,
 			ActiveSeat:     m.Turn,
 			ActiveUsername: activeUsername,
-			TeamIndex:      m.teamForPlayer(p.Player),
+			TurnDeadline:   m.turnDeadline.Load(), ServerNow: time.Now().UnixMilli(), TurnID: m.turnGeneration.Load(),
+			TeamIndex: m.teamForPlayer(p.Player),
 		}
 		if teammate := m.teammate(p.Player); teammate != nil {
 			state.Teammate = m.playerStatePointer(teammate)
@@ -1108,7 +1115,8 @@ func (m *Match) BroadcastState() {
 	}
 	state := server.MatchState{Spectator: true, TeamDuel: m.TeamDuel, ActiveSeat: m.Turn,
 		ActiveUsername: activeUsername,
-		Me:             m.playerState(a, false), Opponent: m.playerState(b, false)}
+		TurnDeadline:   m.turnDeadline.Load(), ServerNow: time.Now().UnixMilli(), TurnID: m.turnGeneration.Load(),
+		Me: m.playerState(a, false), Opponent: m.playerState(b, false)}
 	if m.TeamDuel {
 		state.Teammate = m.playerStatePointer(m.Teams[0].Players[1])
 		state.OtherOpponent = m.playerStatePointer(m.Teams[1].Players[1])
@@ -1509,8 +1517,7 @@ func (m *Match) ShowCardsNonDismissible(p *Player, message string, cards []strin
 	}
 }
 
-// CoinToss is retained for API compatibility; team matches choose their
-// starting seat at match creation and don't block on a 1v1-only prompt.
+// CoinToss is retained for API compatibility. Arena rooms use playOpening.
 func (m *Match) CoinToss() {}
 
 // Start initializes every seat. Each player owns a separate deck, hand,
@@ -1524,6 +1531,20 @@ func (m *Match) Start() {
 	m.Started = true
 	m.startedAt = time.Now().Unix()
 	m.joinMu.Unlock()
+	if m.arenaRules && !m.playOpening() {
+		return
+	}
+	if m.IsEnding() {
+		return
+	}
+	if m.arenaRules {
+		for _, p := range m.allPlayers() {
+			if p.UID == m.StartingPlayerID {
+				m.Chat("Server", p.Username+" goes first")
+				break
+			}
+		}
+	}
 	for _, p := range m.allPlayers() {
 		p.Player.ShuffleDeck()
 	}
@@ -1550,6 +1571,10 @@ func (m *Match) BeginNewTurn(repeatTurn ...bool) {
 	current := m.CurrentPlayer()
 	if current == nil || current.Player == nil || current.Player.IsEliminated() {
 		return
+	}
+	m.startTurnClock()
+	if m.arenaRules {
+		m.BroadcastState()
 	}
 	m.HandleFx(NewContext(m, m.Step))
 	if m.IsEnding() {
@@ -1699,16 +1724,19 @@ func (m *Match) EndOfTurnTriggers() {
 	m.Step = &EndOfTurnStep{}
 	m.isFirstTurn = false
 	ctx := NewContext(m, m.Step)
+	generation := m.turnGeneration.Load()
 	m.HandleFx(ctx)
 
-	if !ctx.Cancelled() {
+	if !m.IsEnding() && (!ctx.Cancelled() || (m.arenaRules && m.turnExpired() && m.turnGeneration.Load() == generation)) {
 		m.BeginNewTurn()
 	}
 }
 
 // EndTurn is called when the player attempts to end their turn
 // If the context is not cancelled by a card, the EndStep is called
-func (m *Match) EndTurn() {
+func (m *Match) EndTurn() { m.endTurn(false) }
+
+func (m *Match) endTurn(expired bool) {
 	if !m.Started || m.IsEnding() {
 		return
 	}
@@ -1717,7 +1745,7 @@ func (m *Match) EndTurn() {
 
 	m.HandleFx(ctx)
 
-	if !ctx.cancel {
+	if !m.IsEnding() && (!ctx.cancel || expired) {
 		m.EndStep()
 	}
 
@@ -1915,7 +1943,9 @@ func (m *Match) Parse(s *server.Socket, data []byte) {
 				return
 			}
 
-			m.handleAdminMessages(msg.Message, s.User)
+			if m.turnGeneration.Load() > 0 || !m.arenaRules {
+				m.handleAdminMessages(msg.Message, s.User)
+			}
 
 			if s.User.Chatblocked {
 				s.Send(&server.ChatMessage{
@@ -1929,11 +1959,22 @@ func (m *Match) Parse(s *server.Socket, data []byte) {
 			}
 		}, ParallelEvent)
 
+	case "opening_choice":
+		var input struct {
+			Phase string `json:"phase"`
+			Round int    `json:"round"`
+			Vote  byte   `json:"vote"`
+			Pick  string `json:"pick"`
+		}
+		if json.Unmarshal(data, &input) == nil {
+			m.openingChoice(s, input.Phase, input.Round, input.Vote, input.Pick)
+		}
+
 	case "toss_chosen", "turn_chosen":
 		// Starting player is preconfigured for 2v2; no 1v1 toss handshake.
 
 	case "add_to_manazone":
-		m.eventloop.schedule(func() {
+		m.scheduleTurnAction(data, func() {
 
 			p, err := m.PlayerForSocket(s)
 
@@ -1955,10 +1996,10 @@ func (m *Match) Parse(s *server.Socket, data []byte) {
 
 			m.ChargeMana(p, msg.ID)
 
-		}, SequentialEvent)
+		})
 
 	case "end_turn":
-		m.eventloop.schedule(func() {
+		m.scheduleTurnAction(data, func() {
 
 			p, err := m.PlayerForSocket(s)
 
@@ -1972,10 +2013,10 @@ func (m *Match) Parse(s *server.Socket, data []byte) {
 
 			m.EndTurn()
 
-		}, SequentialEvent)
+		})
 
 	case "add_to_playzone":
-		m.eventloop.schedule(func() {
+		m.scheduleTurnAction(data, func() {
 
 			p, err := m.PlayerForSocket(s)
 
@@ -1997,7 +2038,7 @@ func (m *Match) Parse(s *server.Socket, data []byte) {
 
 			m.PlayCard(p, msg.ID)
 
-		}, SequentialEvent)
+		})
 
 	case "action":
 		m.eventloop.schedule(func() {
@@ -2029,14 +2070,14 @@ func (m *Match) Parse(s *server.Socket, data []byte) {
 				}
 			}
 
-			if !m.IsEnding() {
+			if !m.IsEnding() && (!m.arenaRules || (msg.PromptID != 0 && !m.turnExpired())) {
 				p.Player.submitAction(msg)
 			}
 
 		}, ParallelEvent)
 
 	case "attack_player":
-		m.eventloop.schedule(func() {
+		m.scheduleTurnAction(data, func() {
 
 			p, err := m.PlayerForSocket(s)
 
@@ -2059,10 +2100,10 @@ func (m *Match) Parse(s *server.Socket, data []byte) {
 
 			m.AttackPlayer(p, msg.ID, msg.TargetSeat)
 
-		}, SequentialEvent)
+		})
 
 	case "attack_creature":
-		m.eventloop.schedule(func() {
+		m.scheduleTurnAction(data, func() {
 
 			p, err := m.PlayerForSocket(s)
 
@@ -2085,10 +2126,10 @@ func (m *Match) Parse(s *server.Socket, data []byte) {
 
 			m.AttackCreature(p, msg.ID, msg.TargetSeat)
 
-		}, SequentialEvent)
+		})
 
 	case "tap_ability":
-		m.eventloop.schedule(func() {
+		m.scheduleTurnAction(data, func() {
 
 			p, err := m.PlayerForSocket(s)
 
@@ -2110,7 +2151,7 @@ func (m *Match) Parse(s *server.Socket, data []byte) {
 
 			m.TapAbility(p, msg.ID)
 
-		}, SequentialEvent)
+		})
 
 	case "resign":
 		m.eventloop.schedule(func() {
@@ -2120,7 +2161,9 @@ func (m *Match) Parse(s *server.Socket, data []byte) {
 				return
 			}
 
-			m.resignPlayer(p)
+			if !m.arenaRules || m.turnGeneration.Load() > 0 {
+				m.resignPlayer(p)
+			}
 
 		}, ParallelEvent)
 
@@ -2208,6 +2251,14 @@ func (m *Match) joinSocket(s *server.Socket) {
 				// goroutine rather than reentering joinMu here.
 				go old.Close()
 			}
+			if m.opening != nil {
+				s.Send(m.openingViewLocked(ref.Player.Turn))
+				m.Broadcast(server.Message{Header: "opponent_reconnected"})
+				return
+			}
+			if m.arenaRules && m.turnGeneration.Load() == 0 {
+				return
+			}
 			m.BroadcastState()
 			if pending := ref.Player.pendingAction(); pending != nil {
 				s.Send(pending)
@@ -2247,7 +2298,9 @@ func (m *Match) joinSocket(s *server.Socket) {
 					break
 				}
 			}
-			m.Chat("Server", starter+" goes first")
+			if !m.arenaRules {
+				m.Chat("Server", starter+" goes first")
+			}
 			m.eventloop.schedule(m.Start, SequentialEvent)
 		} else {
 			waitMsg := "Waiting for your opponent to join..."
@@ -2276,6 +2329,13 @@ func (m *Match) joinSocket(s *server.Socket) {
 	m.spectators.Add(s.User.UID, &Spectator{UID: s.User.UID, Username: s.User.Username,
 		Color: s.User.Color, Socket: s, LastPong: time.Now().Unix()})
 	m.Chat("Server", s.User.Username+" started spectating")
+	if m.opening != nil {
+		s.Send(m.openingViewLocked(0))
+		return
+	}
+	if m.arenaRules && m.turnGeneration.Load() == 0 {
+		return
+	}
 	m.BroadcastState()
 }
 

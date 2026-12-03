@@ -943,7 +943,27 @@ func (p *Player) NextAction() PlayerAction {
 		panic(playerEliminated{})
 	}
 
-	action, ok := <-p.Action
+	var action PlayerAction
+	var ok bool
+	if deadline := p.match.turnDeadline.Load(); deadline > 0 {
+		remaining := time.Until(time.UnixMilli(deadline))
+		if remaining > 0 {
+			timer := time.NewTimer(remaining)
+			select {
+			case action, ok = <-p.Action:
+			case <-timer.C:
+				action, ok = timeoutAction(p.pendingAction()), true
+			}
+			timer.Stop()
+		} else {
+			action, ok = timeoutAction(p.pendingAction()), true
+		}
+		if p.match.turnExpired() && ok {
+			action = timeoutAction(p.pendingAction())
+		}
+	} else {
+		action, ok = <-p.Action
+	}
 
 	if p.match.IsClosed() {
 		panic(matchDisposed{})

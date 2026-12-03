@@ -288,7 +288,7 @@ export function Action({
               {cardsObject && (
                 <div className="mt-4 flex gap-4">
                   <select
-                    className="bg-gray-800 text-white pl-2 pr-8 py-[0.4rem] rounded border border-gray-700 focus:outline-none focus:border-blue-500 text-xs appearance-none bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20fill%3D%22%23ffffff%22%20d%3D%22M6%209L1%204h10z%22%2F%3E%3C%2Fsvg%3E')] bg-[length:12px_12px] bg-[position:right_0.5rem_center] bg-no-repeat"
+                    className="bg-[#060910] text-[#f0f4ff] pl-2.5 pr-8 py-[0.45rem] rounded-md border border-[#24364d] focus:outline-none focus:border-[#00b8f0] text-xs appearance-none bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20fill%3D%22%23ffffff%22%20d%3D%22M6%209L1%204h10z%22%2F%3E%3C%2Fsvg%3E')] bg-[length:12px_12px] bg-[position:right_0.5rem_center] bg-no-repeat"
                     id="action-card-group-selector"
                     value={selectedCardsObjectKey || ""}
                     onChange={(event) =>
@@ -457,7 +457,7 @@ export function Action({
           )}
         </div>
 
-        <div className="shrink-0 border-t border-gray-800 bg-gray-900 px-4 py-3 sm:px-6 sm:py-4">
+        <div className="shrink-0 border-t border-[#24364d] bg-[#0b1322]/95 px-4 py-3 sm:px-6 sm:py-4">
           {actionType === ActionType.ShowCards && (
             <div className="flex">
               <Button onClick={acknowledgeShowCards}>
@@ -548,7 +548,7 @@ export function Action({
             choices.length > 0 && (
               <div className="flex gap-4">
                 <select
-                  className="bg-gray-800 text-white pl-2 pr-8 py-[0.4rem] rounded border border-gray-700 focus:outline-none focus:border-blue-500 text-xs appearance-none bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20fill%3D%22%23ffffff%22%20d%3D%22M6%209L1%204h10z%22%2F%3E%3C%2Fsvg%3E')] bg-[length:12px_12px] bg-[position:right_0.5rem_center] bg-no-repeat"
+                  className="bg-[#060910] text-[#f0f4ff] pl-2.5 pr-8 py-[0.45rem] rounded-md border border-[#24364d] focus:outline-none focus:border-[#00b8f0] text-xs appearance-none bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2012%2012%22%3E%3Cpath%20fill%3D%22%23ffffff%22%20d%3D%22M6%209L1%204h10z%22%2F%3E%3C%2Fsvg%3E')] bg-[length:12px_12px] bg-[position:right_0.5rem_center] bg-no-repeat"
                   id="action-searchable-selector"
                   value={selectedSearchValue}
                   onChange={(event) =>

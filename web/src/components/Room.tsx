@@ -35,43 +35,43 @@ interface RoomProps {
 function SeatCard({ seat }: { seat: RoomSeat }) {
   return (
     <div
-      className={`rounded-lg border px-3 py-2.5 ${
+      className={`rounded-lg border px-3 py-2.5 transition-colors ${
         seat.isYou
-          ? "border-sky-400/50 bg-sky-400/10"
+          ? "border-[#00b8f0]/60 bg-[#00b8f0]/10"
           : seat.occupied
-            ? "border-white/10 bg-white/[.04]"
-            : "border-dashed border-white/10 bg-transparent"
+            ? "border-[#24364d] bg-[#0b1322]/80"
+            : "border-dashed border-[#24364d]/75 bg-[#060910]/40"
       }`}
     >
       <div className="flex items-center gap-2">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold text-slate-300">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-[#24364d] bg-[#060910]/80 text-[11px] font-bold text-[#cbd5e1]">
           {seat.seat}
         </span>
         <span
           className={`min-w-0 flex-1 truncate text-sm font-semibold ${
-            seat.occupied ? "text-white" : "text-slate-500"
+            seat.occupied ? "text-[#f0f4ff]" : "text-[#64748b]"
           }`}
         >
           {seat.occupied ? seat.username : "Open seat"}
         </span>
         {seat.isHost && (
-          <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200">
+          <span className="rounded-full border border-[#e5bd65]/35 bg-[#e5bd65]/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#e5bd65]">
             Host
           </span>
         )}
         {seat.isYou && (
-          <span className="rounded-full bg-sky-400/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200">
+          <span className="rounded-full border border-[#38d5ff]/35 bg-[#38d5ff]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#38d5ff]">
             You
           </span>
         )}
       </div>
       <div className="mt-1.5 pl-8 text-[11px]">
         {!seat.occupied ? (
-          <span className="text-slate-600">Waiting for a player</span>
+          <span className="text-[#64748b]">Waiting for a player</span>
         ) : seat.ready ? (
           <span className="text-emerald-300">● Deck ready</span>
         ) : (
-          <span className="text-amber-300">● Building a deck</span>
+          <span className="text-[#e5bd65]">● Building a deck</span>
         )}
       </div>
     </div>
@@ -85,15 +85,15 @@ function TeamSeatGrid({ room }: { room: RoomView }) {
         {room.seats.map((seat, idx) => (
           <section
             key={seat.seat}
-            className={`rounded-xl border p-3 ${
+            className={`rounded-lg border p-3 ${
               idx === 0
-                ? "border-cyan-400/20 bg-cyan-400/[.035]"
-                : "border-orange-400/20 bg-orange-400/[.035]"
+                ? "border-[#00b8f0]/25 bg-[#060910]/65"
+                : "border-[#e5bd65]/25 bg-[#060910]/65"
             }`}
           >
             <h3
-              className={`mb-2 text-xs font-bold uppercase tracking-[0.16em] ${
-                idx === 0 ? "text-cyan-300" : "text-orange-300"
+              className={`mb-2 text-[11px] font-bold uppercase tracking-[0.16em] ${
+                idx === 0 ? "text-[#38d5ff]" : "text-[#e5bd65]"
               }`}
             >
               {idx === 0 ? "Player 1" : "Player 2"}
@@ -110,15 +110,15 @@ function TeamSeatGrid({ room }: { room: RoomView }) {
       {[0, 1].map((team) => (
         <section
           key={team}
-          className={`rounded-xl border p-3 ${
+          className={`rounded-lg border p-3 ${
             team === 0
-              ? "border-cyan-400/20 bg-cyan-400/[.035]"
-              : "border-orange-400/20 bg-orange-400/[.035]"
+              ? "border-[#00b8f0]/25 bg-[#060910]/65"
+              : "border-[#e5bd65]/25 bg-[#060910]/65"
           }`}
         >
           <h3
-            className={`mb-2 text-xs font-bold uppercase tracking-[0.16em] ${
-              team === 0 ? "text-cyan-300" : "text-orange-300"
+            className={`mb-2 text-[11px] font-bold uppercase tracking-[0.16em] ${
+              team === 0 ? "text-[#38d5ff]" : "text-[#e5bd65]"
             }`}
           >
             Team {team === 0 ? "A" : "B"}
@@ -138,10 +138,10 @@ function TeamSeatGrid({ room }: { room: RoomView }) {
 
 function LoadingScreen({ label }: { label: string }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#070b14] px-4 text-slate-100">
-      <div className="rounded-2xl border border-sky-500/20 bg-[#0d1526] px-8 py-7 text-center shadow-2xl">
-        <div className="text-lg font-semibold tracking-wide">{label}</div>
-        <p className="mt-2 text-sm text-slate-500">This only takes a moment.</p>
+    <main className="dm-home-bg flex min-h-screen items-center justify-center px-4 text-[#f0f4ff]">
+      <div className="dm-home-panel px-8 py-7 text-center">
+        <div className="dm-font-display text-lg font-bold tracking-wide">{label}</div>
+        <p className="mt-2 text-sm text-[#94a3b8]">This only takes a moment.</p>
       </div>
     </main>
   );
@@ -365,27 +365,27 @@ export function Room({ roomId, onHome }: RoomProps) {
 
   if ((error && !room) || !room) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#070b14] px-4 text-slate-100">
-        <div className="w-full max-w-md rounded-2xl border border-red-400/20 bg-[#0d1526] p-6 text-center shadow-2xl">
-          <h1 className="text-lg font-bold text-white">Could not open the room</h1>
-          <p className="mt-2 text-sm text-slate-400">
+      <main className="dm-home-bg flex min-h-screen items-center justify-center px-4 text-[#f0f4ff]">
+        <div className="dm-home-panel w-full max-w-md p-6 text-center">
+          <h1 className="dm-font-display text-lg font-bold text-[#f0f4ff]">Could not open the room</h1>
+          <p className="mt-2 text-sm text-[#94a3b8]">
             {error ?? "That room does not exist."}
           </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
               type="button"
               onClick={() => {
                 playUiClick();
                 window.location.reload();
               }}
-              className="cursor-pointer rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+              className="dm-home-btn-primary cursor-pointer px-4 py-2 text-sm font-bold"
             >
               Try again
             </button>
             <button
               type="button"
               onClick={handleHome}
-              className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10"
+              className="dm-home-btn-secondary cursor-pointer px-4 py-2 text-sm font-semibold"
             >
               Back to home
             </button>
@@ -397,16 +397,16 @@ export function Room({ roomId, onHome }: RoomProps) {
 
   if (room.expired) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#070b14] px-4 text-slate-100">
-        <div className="w-full max-w-md rounded-2xl border border-amber-400/20 bg-[#0d1526] p-6 text-center shadow-2xl">
-          <h1 className="text-lg font-bold text-white">This match has ended</h1>
-          <p className="mt-2 text-sm text-slate-400">
+      <main className="dm-home-bg flex min-h-screen items-center justify-center px-4 text-[#f0f4ff]">
+        <div className="dm-home-panel w-full max-w-md p-6 text-center">
+          <h1 className="dm-font-display text-lg font-bold text-[#f0f4ff]">This match has ended</h1>
+          <p className="mt-2 text-sm text-[#94a3b8]">
             The room is still remembered, but its duel table is closed.
           </p>
           <button
             type="button"
             onClick={handleHome}
-            className="mt-5 cursor-pointer rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+            className="dm-home-btn-primary mt-5 cursor-pointer px-4 py-2 text-sm font-bold"
           >
             Back to home
           </button>
@@ -433,30 +433,30 @@ export function Room({ roomId, onHome }: RoomProps) {
     }
 
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#070b14] px-4 text-slate-100">
-        <div className="w-full max-w-md rounded-2xl border border-sky-500/20 bg-[#0d1526] p-6 text-center shadow-2xl">
-          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-sky-400/15 text-2xl">
+      <main className="dm-home-bg flex min-h-screen items-center justify-center px-4 text-[#f0f4ff]">
+        <div className="dm-home-panel w-full max-w-md p-6 text-center">
+          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full border border-[#38d5ff]/35 bg-[#38d5ff]/12 text-xl text-[#38d5ff]">
             ▶
           </div>
-          <h1 className="text-lg font-bold text-white">Match in progress</h1>
-          <p className="mt-2 text-sm text-slate-400">
+          <h1 className="dm-font-display text-lg font-bold text-[#f0f4ff]">Match in progress</h1>
+          <p className="mt-2 text-sm text-[#94a3b8]">
             {room.name} · {room.playerCount} players are dueling.
           </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
               type="button"
               onClick={() => {
                 playUiClick();
                 setWatching(true);
               }}
-              className="cursor-pointer rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+              className="dm-home-btn-primary cursor-pointer px-4 py-2 text-sm font-bold"
             >
               Watch match
             </button>
             <button
               type="button"
               onClick={handleHome}
-              className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10"
+              className="dm-home-btn-secondary cursor-pointer px-4 py-2 text-sm font-semibold"
             >
               Back to home
             </button>
@@ -472,30 +472,30 @@ export function Room({ roomId, onHome }: RoomProps) {
   if (!session || room.yourSeat === 0) {
     const full = room.playerCount >= maxPlayers;
     return (
-      <main className="flex min-h-screen flex-col bg-[radial-gradient(circle_at_top,#14233f_0%,#070b14_55%,#05070d_100%)] px-4 pt-10 pb-5 text-slate-100">
-        <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col">
-          <div className="mb-4 flex items-center justify-between gap-2">
+      <main className="dm-home-bg flex min-h-screen flex-col px-4 pt-6 pb-4 text-[#f0f4ff] sm:pt-10">
+        <div className="relative z-10 mx-auto flex w-full max-w-2xl flex-1 flex-col">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               onClick={handleHome}
-              className="cursor-pointer text-sm text-slate-400 transition hover:text-white"
+              className="cursor-pointer text-sm text-[#94a3b8] transition hover:text-[#f0f4ff]"
             >
               ← Back home
             </button>
             <div className="flex items-center gap-2">
-              <span className="rounded-full border border-sky-400/25 bg-sky-400/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-sky-300">
+              <span className="rounded-full border border-[#00b8f0]/35 bg-[#00b8f0]/12 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#38d5ff]">
                 {mode}
               </span>
-              <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-400">
-                {room.playerCount}/{maxPlayers} players
+              <span className="rounded-full border border-[#24364d] bg-[#0b1322]/80 px-3 py-0.5 text-xs text-[#94a3b8]">
+                {room.playerCount}/{maxPlayers} players · {room.public ? "Public" : "Private"}
               </span>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-[#0d1526]/95 p-5 shadow-2xl sm:p-6">
-            <h1 className="text-2xl font-black text-white">{room.name}</h1>
-            <p className="mt-1 text-sm text-slate-400">
-              Join the open seat, then build or load a 40-card deck.
+          <div className="dm-home-panel p-5 sm:p-6">
+            <h1 className="dm-font-display text-2xl font-bold tracking-wide text-[#f0f4ff]">{room.name}</h1>
+            <p className="mt-1 text-sm text-[#94a3b8]">
+              Join an open seat, then build or load a 40-card deck.
             </p>
 
             <div className="mt-5">
@@ -503,33 +503,33 @@ export function Room({ roomId, onHome }: RoomProps) {
             </div>
 
             {full ? (
-              <div className="mt-5 rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
+              <div className="mt-5 rounded-lg border border-[#e5bd65]/35 bg-[#e5bd65]/10 px-4 py-3 text-sm text-[#f7e2a8]">
                 This room is full. If someone leaves, their seat reopens here.
               </div>
             ) : (
               <form onSubmit={handleJoin} className="mt-5">
                 <label
                   htmlFor="join-name"
-                  className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
+                  className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]"
                 >
-                  Your player name
+                  Player Name
                 </label>
-                <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+                <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row">
                   <input
                     id="join-name"
                     value={joinName}
                     onChange={(event) => setJoinName(event.target.value)}
                     maxLength={24}
-                    placeholder="e.g. Sam"
+                    placeholder="e.g. Shobu"
                     autoComplete="nickname"
-                    className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#070b14] px-3.5 py-2.5 text-white outline-none placeholder:text-slate-600 focus:border-sky-400/60 focus:ring-2 focus:ring-sky-400/20"
+                    className="dm-home-input min-w-0 flex-1 px-3.5 py-2.5 text-sm"
                   />
                   <button
                     type="submit"
                     disabled={busy}
-                    className="cursor-pointer rounded-xl bg-sky-500 px-5 py-2.5 font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="dm-home-btn-primary cursor-pointer px-5 py-2.5 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {busy ? "Joining…" : "Join room"}
+                    {busy ? "Joining…" : "Join Room"}
                   </button>
                 </div>
               </form>
@@ -538,27 +538,27 @@ export function Room({ roomId, onHome }: RoomProps) {
             {(error || pollError) && (
               <div
                 role="alert"
-                className="mt-4 rounded-xl border border-red-400/25 bg-red-400/10 px-4 py-3 text-sm text-red-200"
+                className="mt-4 rounded-lg border border-[#b91c24]/60 bg-[#b91c24]/15 px-4 py-3 text-sm text-red-200"
               >
                 {error ?? pollError}
               </div>
             )}
 
-            <div className="mt-5 rounded-xl border border-white/10 bg-white/[.03] p-3">
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Invite link
+            <div className="mt-5 rounded-lg border border-[#24364d] bg-[#060910]/65 p-3">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">
+                Invite Link
               </div>
               <div className="mt-1.5 flex gap-2">
                 <input
                   readOnly
                   value={roomShareUrl(room.id)}
                   onFocus={(event) => event.currentTarget.select()}
-                  className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#070b14] px-2.5 py-2 text-xs text-slate-300 outline-none"
+                  className="dm-home-input min-w-0 flex-1 px-2.5 py-2 text-xs text-[#cbd5e1]"
                 />
                 <button
                   type="button"
                   onClick={copyInvite}
-                  className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+                  className="dm-home-btn-secondary cursor-pointer px-3 py-2 text-xs font-semibold"
                 >
                   Copy
                 </button>
@@ -580,19 +580,22 @@ export function Room({ roomId, onHome }: RoomProps) {
     room.isHost && room.playerCount === maxPlayers && missingDecks.length === 0;
 
   return (
-    <main className="flex min-h-screen flex-col bg-[radial-gradient(circle_at_top,#14233f_0%,#070b14_55%,#05070d_100%)] px-3 pt-5 pb-4 text-slate-100 sm:px-4 sm:pt-8">
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col">
+    <main className="dm-home-bg flex min-h-screen flex-col px-3 pt-5 pb-4 text-[#f0f4ff] sm:px-5 sm:pt-7">
+      <div className="relative z-10 mx-auto flex w-full max-w-[1060px] flex-1 flex-col">
         <header className="mb-4 flex flex-wrap items-center gap-2">
           <div className="mr-auto min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="truncate text-xl font-black text-white sm:text-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="dm-font-display truncate text-xl font-bold tracking-wide text-[#f0f4ff] sm:text-2xl">
                 {room.name}
               </h1>
-              <span className="rounded-full border border-sky-400/25 bg-sky-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-300">
+              <span className="rounded-full border border-[#00b8f0]/35 bg-[#00b8f0]/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#38d5ff]">
                 {mode}
               </span>
+              <span className="rounded-full border border-[#24364d] bg-[#0b1322]/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#94a3b8]">
+                {room.public ? "Public" : "Private"}
+              </span>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-[#94a3b8]">
               {room.playerCount}/{maxPlayers} players · {room.isHost ? "You are the host" : "Lobby"}
             </p>
           </div>
@@ -601,14 +604,14 @@ export function Room({ roomId, onHome }: RoomProps) {
             onClick={toggleSound}
             aria-label={muted ? "Unmute sounds" : "Mute sounds"}
             aria-pressed={muted}
-            className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-slate-300 transition hover:bg-white/10 hover:text-white"
+            className="dm-home-btn-secondary cursor-pointer px-3 py-1.5 text-xs font-semibold"
           >
             {muted ? "Sound off" : "Sound on"}
           </button>
           <button
             type="button"
             onClick={handleHome}
-            className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-slate-300 transition hover:bg-white/10 hover:text-white"
+            className="dm-home-btn-secondary cursor-pointer px-3 py-1.5 text-xs font-semibold"
           >
             Home
           </button>
@@ -616,7 +619,7 @@ export function Room({ roomId, onHome }: RoomProps) {
             type="button"
             onClick={handleLeave}
             disabled={busy}
-            className="cursor-pointer rounded-lg border border-red-400/20 bg-red-400/5 px-3 py-1.5 text-sm text-red-300 transition hover:bg-red-400/10 disabled:opacity-50"
+            className="cursor-pointer rounded-[7px] border border-[#b91c24]/50 bg-[#b91c24]/12 px-3 py-1.5 text-xs font-semibold text-red-200 transition hover:bg-[#b91c24]/25 disabled:opacity-50"
           >
             Leave room
           </button>
@@ -625,14 +628,14 @@ export function Room({ roomId, onHome }: RoomProps) {
         {(notice || pollError || error) && (
           <div className="mb-4 space-y-2">
             {notice && (
-              <div className="rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-4 py-2.5 text-sm text-emerald-200">
+              <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-4 py-2.5 text-sm text-emerald-200">
                 {notice}
               </div>
             )}
             {(error || pollError) && (
               <div
                 role="alert"
-                className="rounded-xl border border-red-400/25 bg-red-400/10 px-4 py-2.5 text-sm text-red-200"
+                className="rounded-lg border border-[#b91c24]/60 bg-[#b91c24]/15 px-4 py-2.5 text-sm text-red-200"
               >
                 {error ?? pollError}
               </div>
@@ -640,41 +643,43 @@ export function Room({ roomId, onHome }: RoomProps) {
           </div>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_330px]">
           <div className="space-y-4">
-            <section className="rounded-xl border border-white/10 bg-[#0d1526]/90 p-3 sm:p-4">
+            <section className="dm-home-panel p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300">
-                  Invite your friends
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">
+                  Invite Link
                 </h2>
+                <span className="text-[11px] text-[#64748b]">
+                  Anyone with this link can take an open seat
+                </span>
+              </div>
+              <div className="mt-2 flex gap-2">
+                <input
+                  readOnly
+                  value={roomShareUrl(room.id)}
+                  onFocus={(event) => event.currentTarget.select()}
+                  className="dm-home-input min-w-0 flex-1 px-3 py-2 text-xs text-[#cbd5e1]"
+                />
                 <button
                   type="button"
                   onClick={copyInvite}
-                  className="cursor-pointer rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400"
+                  className="dm-home-btn-primary shrink-0 cursor-pointer px-3.5 py-2 text-xs font-bold"
                 >
-                  Copy invite link
+                  Copy Link
                 </button>
               </div>
-              <input
-                readOnly
-                value={roomShareUrl(room.id)}
-                onFocus={(event) => event.currentTarget.select()}
-                className="mt-2 w-full rounded-lg border border-white/10 bg-[#070b14] px-2.5 py-2 text-xs text-slate-400 outline-none"
-              />
-              <p className="mt-2 text-xs text-slate-500">
-                Anyone with this link can take an open seat. No account needed.
-              </p>
             </section>
 
             <TeamSeatGrid room={room} />
 
-            <section className="rounded-xl border border-white/10 bg-[#0d1526]/90 p-3 sm:p-4">
+            <section className="dm-home-panel p-4">
               <div className="flex flex-wrap items-center gap-3">
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-sm font-bold text-white">Your deck</h2>
-                  <p className="mt-0.5 text-xs text-slate-400">
+                  <h2 className="dm-font-display text-base font-bold text-[#f0f4ff]">Your Deck</h2>
+                  <p className="mt-0.5 text-xs text-[#94a3b8]">
                     {mySeat?.ready
-                      ? "40 cards saved. You are ready."
+                      ? "40 cards saved. Your seat is ready."
                       : "Build exactly 40 cards (max 4 copies of each)."}
                   </p>
                 </div>
@@ -685,18 +690,18 @@ export function Room({ roomId, onHome }: RoomProps) {
                     setShowBuilder(true);
                   }}
                   disabled={Boolean(cardsError)}
-                  className="cursor-pointer rounded-lg border border-sky-400/30 bg-sky-400/10 px-4 py-2 text-sm font-semibold text-sky-200 transition hover:bg-sky-400/20 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="dm-home-btn-secondary cursor-pointer px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {mySeat?.ready ? "Change deck" : "Build deck"}
                 </button>
               </div>
               {cardsError && (
-                <div className="mt-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-xs text-red-200">
+                <div className="mt-3 rounded-lg border border-[#b91c24]/60 bg-[#b91c24]/15 px-3 py-2 text-xs text-red-200">
                   Could not load the card catalog: {cardsError}
                 </div>
               )}
               {!cards && !cardsError && (
-                <p className="mt-3 text-xs text-slate-500">
+                <p className="mt-3 text-xs text-[#64748b]">
                   Loading the card catalog…
                 </p>
               )}
@@ -704,26 +709,26 @@ export function Room({ roomId, onHome }: RoomProps) {
           </div>
 
           <aside className="space-y-4">
-            <section className="rounded-xl border border-white/10 bg-[#0d1526]/90 p-4">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300">
-                Match status
+            <section className="dm-home-panel p-4">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">
+                Match Status
               </h2>
 
-              <div className="mt-3 space-y-2 text-sm">
+              <div className="mt-3 space-y-1.5 text-sm">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-400">Players</span>
-                  <span className="font-semibold text-white">
+                  <span className="text-[#94a3b8]">Players</span>
+                  <span className="font-bold text-[#f0f4ff]">
                     {room.playerCount}/{maxPlayers}
                   </span>
                 </div>
                 {missingPlayers > 0 && (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#64748b]">
                     Waiting for {missingPlayers} more player
                     {missingPlayers === 1 ? "" : "s"}.
                   </p>
                 )}
                 {missingDecks.length > 0 && (
-                  <p className="text-xs text-amber-300">
+                  <p className="text-xs text-[#e5bd65]">
                     Waiting for decks from: {missingDecks.join(", ")}
                   </p>
                 )}
@@ -734,18 +739,18 @@ export function Room({ roomId, onHome }: RoomProps) {
                   type="button"
                   onClick={handleStart}
                   disabled={!canStart || busy}
-                  className="mt-4 w-full cursor-pointer rounded-xl bg-emerald-500 px-4 py-2.5 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
+                  className="mt-4 w-full cursor-pointer rounded-[7px] border border-emerald-400/50 bg-emerald-500 px-4 py-2.5 text-sm font-bold text-[#04111f] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:border-[#24364d] disabled:bg-[#101b2d] disabled:text-[#64748b]"
                 >
                   {busy
                     ? "Starting…"
                     : canStart
-                      ? "Start match"
+                      ? "Start Match"
                       : missingPlayers > 0
                         ? `Waiting for ${missingPlayers} more`
                         : "Waiting for all decks"}
                 </button>
               ) : (
-                <div className="mt-4 rounded-xl border border-white/10 bg-white/[.03] px-3 py-2.5 text-center text-xs text-slate-400">
+                <div className="mt-4 rounded-lg border border-[#24364d] bg-[#060910]/65 px-3 py-2.5 text-center text-xs text-[#94a3b8]">
                   The host starts the match when everyone is ready.
                 </div>
               )}
@@ -760,14 +765,14 @@ export function Room({ roomId, onHome }: RoomProps) {
                     key={seat.seat}
                     className={`rounded-md border px-1.5 py-1 text-center text-[10px] ${
                       seat.ready
-                        ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
+                        ? "border-emerald-400/35 bg-emerald-400/10 text-emerald-300"
                         : seat.occupied
-                          ? "border-amber-400/25 bg-amber-400/10 text-amber-200"
-                          : "border-white/10 bg-white/[.02] text-slate-600"
+                          ? "border-[#e5bd65]/30 bg-[#e5bd65]/10 text-[#f7e2a8]"
+                          : "border-[#24364d] bg-[#060910]/50 text-[#64748b]"
                     }`}
                     title={seat.username ?? "Open seat"}
                   >
-                    <div className="font-bold">{seat.seat}</div>
+                    <div className="font-bold">Seat {seat.seat}</div>
                     <div className="truncate">
                       {seat.occupied ? (seat.ready ? "Ready" : "Deck") : "Open"}
                     </div>
@@ -776,20 +781,20 @@ export function Room({ roomId, onHome }: RoomProps) {
               </div>
             </section>
 
-            <section className="rounded-xl border border-white/10 bg-[#0d1526]/90 p-4 text-xs leading-relaxed text-slate-400">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300">
-                Quick rules
+            <section className="dm-home-panel p-4 text-xs leading-relaxed text-[#94a3b8]">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">
+                Quick Rules
               </h2>
               {mode === "1v1" ? (
                 <ul className="mt-2 list-disc space-y-1 pl-4">
-                  <li>Players alternate turns; the starting player is chosen randomly.</li>
+                  <li>Rock-paper-scissors decides who opens. Turns are 60 seconds.</li>
                   <li>The first turn skips its draw step.</li>
                   <li>Charge one mana, then summon or cast during your turn.</li>
                   <li>Break all 5 opponent shields and attack directly to win.</li>
                 </ul>
               ) : (
                 <ul className="mt-2 list-disc space-y-1 pl-4">
-                  <li>Teams alternate turns: A1, B1, A2, B2.</li>
+                  <li>Team representatives play rock-paper-scissors; turns are 60 seconds.</li>
                   <li>A team wins once both opposing players are eliminated.</li>
                   <li>Charge one mana, then summon or cast during your turn.</li>
                   <li>Attack either enemy player or their creatures.</li>
@@ -812,16 +817,16 @@ export function Room({ roomId, onHome }: RoomProps) {
       )}
 
       {showBuilder && !cards && !cardsError && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
-          <div className="rounded-2xl border border-white/10 bg-[#0d1526] p-6 text-center">
-            <p className="text-sm text-slate-300">Loading card catalog…</p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-[2px]">
+          <div className="dm-home-panel p-6 text-center">
+            <p className="text-sm text-[#cbd5e1]">Loading card catalog…</p>
             <button
               type="button"
               onClick={() => {
                 playUiClick();
                 setShowBuilder(false);
               }}
-              className="mt-3 cursor-pointer rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white transition hover:bg-white/10"
+              className="dm-home-btn-secondary mt-3 cursor-pointer px-3 py-1.5 text-xs font-semibold"
             >
               Cancel
             </button>

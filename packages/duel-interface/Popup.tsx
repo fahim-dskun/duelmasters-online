@@ -168,7 +168,7 @@ export function Popup({
     >
       <div
         ref={popupRef}
-        className="dm-popup bg-gray-900 rounded-lg shadow-2xl relative w-full overflow-hidden flex flex-col"
+        className="dm-popup rounded-xl shadow-2xl relative w-full overflow-hidden flex flex-col"
         style={{
           maxWidth,
           maxHeight,
@@ -179,7 +179,7 @@ export function Popup({
         {/* Header */}
         {title && (
           <div
-            className="flex-shrink-0 px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-700/60 cursor-move select-none"
+            className="flex-shrink-0 px-4 py-3 sm:px-6 sm:py-4 border-b border-[#24364d] cursor-move select-none"
             style={{ touchAction: "none" }}
             onPointerDown={handlePointerDown}
           >
@@ -196,7 +196,7 @@ export function Popup({
               playUiClickSound();
               onClose();
             }}
-            className="cursor-pointer absolute top-3 right-3 w-8 h-8 flex items-center justify-center rounded-full bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white z-10"
+            className="cursor-pointer absolute top-3 right-3 w-8 h-8 flex items-center justify-center rounded-full border border-[#24364d] bg-[#101b2d] hover:border-[#38d5ff] text-[#94a3b8] hover:text-white z-10 transition-colors"
             aria-label="Close"
           >
             <svg

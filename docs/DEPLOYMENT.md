@@ -55,3 +55,11 @@ Use OpenCode/VS Code in the local repository. Make changes on a branch, run test
 Use an itch.io listing as a discovery page with a link to the Render game, if permitted by its publishing rules. Do not upload the Go binary as an HTML5 game: itch.io's static HTML5 hosting cannot run the Go process. A separate in-browser build would require cross-origin networking and separate testing; it is intentionally not included. Publishing requires legal eligibility and, for a minor, parental/guardian consent under itch.io terms. Confirm rights to game content before listing it; keep the project free and avoid payments/donations until rights and account requirements are resolved.
 
 Official references: [Render free](https://render.com/docs/free), [Blueprints](https://render.com/docs/blueprint-spec), [Deploys](https://render.com/docs/deploys), [GitHub Desktop](https://docs.github.com/en/desktop), [itch.io HTML5](https://itch.io/docs/creators/html5), [itch.io terms](https://itch.io/docs/legal/terms).
+
+## V2.01 deployment check
+
+Deploy the Go and web changes together. Run `BUILD.cmd` first if updating an existing Windows checkout (PLAY.cmd will otherwise reuse an old executable). Test a public 1v1 and a public 2v2 room from a separate browser profile. Confirm the private room is never listed, joining still requires an open seat, full/started rooms disappear, and a browser reload keeps its own nickname and deck library. Keep `duel_result_webhook_url` unset for the default in-memory match flow. See [privacy](../PRIVACY.md) and [verification](VERIFICATION.md).
+
+## V2.5 deployment check
+
+Deploy the frontend and Go backend together (turn messages now include `turnId`). Rebuild with `BUILD.cmd`; see [V2.5 test checklist](V2.5.md). The `/api/health` response reports version `2.5`. Do not start live matches during deployment.

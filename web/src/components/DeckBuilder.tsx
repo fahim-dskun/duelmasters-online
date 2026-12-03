@@ -19,18 +19,23 @@ const MAX_COPIES = 4;
 const CIVILIZATIONS = ["Fire", "Water", "Light", "Darkness", "Nature"];
 
 const CIV_CLASSES: Record<string, string> = {
-  Fire: "border-red-400/30 bg-red-400/10 text-red-300",
-  Water: "border-sky-400/30 bg-sky-400/10 text-sky-300",
-  Light: "border-amber-300/30 bg-amber-300/10 text-amber-200",
-  Darkness: "border-violet-400/30 bg-violet-400/10 text-violet-300",
-  Nature: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
+  fire: "border-red-400/35 bg-red-400/12 text-red-300",
+  water: "border-sky-400/35 bg-sky-400/12 text-sky-300",
+  light: "border-amber-300/35 bg-amber-300/12 text-amber-200",
+  darkness: "border-violet-400/35 bg-violet-400/12 text-violet-300",
+  nature: "border-emerald-400/35 bg-emerald-400/12 text-emerald-300",
 };
 
 function civClass(civilization: string): string {
   return (
-    CIV_CLASSES[civilization] ??
+    CIV_CLASSES[civilization.trim().toLowerCase()] ??
     "border-slate-500/30 bg-slate-500/10 text-slate-300"
   );
+}
+
+function formatCiv(civilization: string): string {
+  const lower = civilization.trim().toLowerCase();
+  return lower ? lower.charAt(0).toUpperCase() + lower.slice(1) : "";
 }
 
 interface BuilderState {
@@ -122,7 +127,9 @@ export function DeckBuilder({
     const filtered = cards.filter((card) => {
       if (
         civilization !== "all" &&
-        !(card.civilizations ?? []).includes(civilization)
+        !(card.civilizations ?? []).some(
+          (c) => c.trim().toLowerCase() === civilization.toLowerCase(),
+        )
       ) {
         return false;
       }
@@ -173,7 +180,8 @@ export function DeckBuilder({
     for (const uid of current.cards) {
       const card = cardsById.get(uid);
       for (const civ of card?.civilizations ?? []) {
-        result[civ] = (result[civ] ?? 0) + 1;
+        const key = civ.trim().toLowerCase();
+        result[key] = (result[key] ?? 0) + 1;
       }
     }
     return result;
@@ -271,13 +279,13 @@ export function DeckBuilder({
   const missing = DECK_SIZE - current.cards.length;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#070b14] text-slate-100">
-      <header className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#0b1220] px-3 py-2.5 sm:px-5">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#060910] text-[#f0f4ff]">
+      <header className="flex flex-wrap items-center gap-2 border-b border-[#24364d] bg-[#0b1322] px-3 py-2.5 sm:px-5">
         <div className="mr-auto flex items-center gap-2">
-          <span className="text-sm font-bold uppercase tracking-[0.16em] text-sky-300">
-            Deck builder
+          <span className="dm-font-display text-sm font-bold tracking-wider text-[#38d5ff]">
+            Deck Builder
           </span>
-          <span className="rounded-full bg-white/5 px-2 py-0.5 text-xs text-slate-400">
+          <span className="rounded-full border border-[#24364d] bg-[#060910]/80 px-2 py-0.5 text-xs font-semibold text-[#cbd5e1]">
             {current.cards.length}/{DECK_SIZE}
           </span>
         </div>
@@ -292,7 +300,7 @@ export function DeckBuilder({
               activeId: event.target.value,
             }));
           }}
-          className="max-w-[42vw] cursor-pointer rounded-lg border border-white/10 bg-[#070b14] px-2 py-1.5 text-sm text-white outline-none focus:border-sky-400/60 sm:max-w-[16rem]"
+          className="dm-home-input max-w-[44vw] cursor-pointer px-2.5 py-1.5 text-xs sm:max-w-[15rem] sm:text-sm"
         >
           {builder.decks.map((deck) => (
             <option key={deck.id} value={deck.id}>
@@ -304,7 +312,7 @@ export function DeckBuilder({
         <button
           type="button"
           onClick={newDeck}
-          className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-sm transition hover:bg-white/10"
+          className="dm-home-btn-secondary cursor-pointer px-2.5 py-1.5 text-xs font-semibold sm:text-sm"
         >
           New
         </button>
@@ -312,14 +320,14 @@ export function DeckBuilder({
           type="button"
           onClick={deleteDeck}
           disabled={builder.decks.length <= 1}
-          className="cursor-pointer rounded-lg border border-red-400/20 bg-red-400/5 px-2.5 py-1.5 text-sm text-red-300 transition hover:bg-red-400/10 disabled:cursor-not-allowed disabled:opacity-40"
+          className="cursor-pointer rounded-[7px] border border-[#b91c24]/50 bg-[#b91c24]/12 px-2.5 py-1.5 text-xs font-semibold text-red-200 transition hover:bg-[#b91c24]/25 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
         >
           Delete
         </button>
         <button
           type="button"
           onClick={randomize}
-          className="cursor-pointer rounded-lg border border-sky-400/25 bg-sky-400/10 px-2.5 py-1.5 text-sm text-sky-200 transition hover:bg-sky-400/20"
+          className="dm-home-btn-secondary cursor-pointer px-2.5 py-1.5 text-xs font-semibold text-[#38d5ff] sm:text-sm"
         >
           Random 40
         </button>
@@ -329,7 +337,7 @@ export function DeckBuilder({
             playSound("deck_remove");
             setCards([]);
           }}
-          className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-sm transition hover:bg-white/10"
+          className="dm-home-btn-secondary cursor-pointer px-2.5 py-1.5 text-xs font-semibold sm:text-sm"
         >
           Clear
         </button>
@@ -339,21 +347,21 @@ export function DeckBuilder({
             playSound("ui_click");
             onClose();
           }}
-          className="cursor-pointer rounded-lg bg-white/10 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-white/15"
+          className="cursor-pointer rounded-[7px] border border-[#24364d] bg-[#101b2d] px-3 py-1.5 text-xs font-semibold text-[#f0f4ff] transition hover:border-[#38d5ff]/50 sm:text-sm"
         >
           Close
         </button>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <section className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+        <section className="custom-scrollbar min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
           <div className="mb-3 grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search by name or rules text…"
               aria-label="Search cards"
-              className="rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white outline-none placeholder:text-slate-600 focus:border-sky-400/60"
+              className="dm-home-input px-3 py-2 text-sm"
             />
             <select
               aria-label="Civilization filter"
@@ -362,7 +370,7 @@ export function DeckBuilder({
                 playSound("ui_click");
                 setCivilization(event.target.value);
               }}
-              className="cursor-pointer rounded-lg border border-white/10 bg-[#0b1220] px-2 py-2 text-sm text-white outline-none focus:border-sky-400/60"
+              className="dm-home-input cursor-pointer px-2.5 py-2 text-sm"
             >
               <option value="all">All civilizations</option>
               {CIVILIZATIONS.map((civ) => (
@@ -378,7 +386,7 @@ export function DeckBuilder({
                 playSound("ui_click");
                 setCardType(event.target.value);
               }}
-              className="cursor-pointer rounded-lg border border-white/10 bg-[#0b1220] px-2 py-2 text-sm text-white outline-none focus:border-sky-400/60"
+              className="dm-home-input cursor-pointer px-2.5 py-2 text-sm"
             >
               <option value="all">All types</option>
               <option value="Creature">Creatures</option>
@@ -391,7 +399,7 @@ export function DeckBuilder({
                 playSound("ui_click");
                 setSort(event.target.value as "name" | "cost" | "civilization");
               }}
-              className="cursor-pointer rounded-lg border border-white/10 bg-[#0b1220] px-2 py-2 text-sm text-white outline-none focus:border-sky-400/60"
+              className="dm-home-input cursor-pointer px-2.5 py-2 text-sm"
             >
               <option value="name">Sort: name</option>
               <option value="cost">Sort: cost</option>
@@ -399,13 +407,13 @@ export function DeckBuilder({
             </select>
           </div>
 
-          <p className="mb-2 text-xs text-slate-500">
+          <p className="mb-2 text-xs text-[#64748b]">
             Showing {visibleCards.length} card
-            {visibleCards.length === 1 ? "" : "s"}. Max {MAX_COPIES} copies per
-            card.
+            {visibleCards.length === 1 ? "" : "s"} · Max {MAX_COPIES} copies per
+            card
           </p>
 
-          <div className="grid gap-2 pb-6 sm:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 pb-6 sm:grid-cols-2 2xl:grid-cols-3">
             {visibleCards.map((card) => {
               const count = counts.get(card.uid) ?? 0;
               const canAdd =
@@ -413,10 +421,10 @@ export function DeckBuilder({
               return (
                 <article
                   key={card.uid}
-                  className="flex items-start gap-2 rounded-xl border border-white/10 bg-[#0d1526] p-2"
+                  className="flex min-w-0 items-start gap-2.5 rounded-lg border border-[#24364d] bg-[#0b1322]/90 p-2.5 transition-colors hover:border-[#38d5ff]/35"
                 >
                   <div
-                    className={`relative h-[76px] w-[54px] shrink-0 overflow-hidden rounded-md border bg-slate-900 ${civClass(
+                    className={`relative h-[76px] w-[54px] shrink-0 overflow-hidden rounded-md border bg-[#060910] ${civClass(
                       card.civilizations?.[0] ?? "",
                     )}`}
                   >
@@ -445,14 +453,14 @@ export function DeckBuilder({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start gap-2">
                       <div className="min-w-0 flex-1">
-                        <h3 className="truncate text-sm font-semibold text-white">
+                        <h3 className="truncate text-sm font-semibold text-[#f0f4ff]">
                           {card.name}
                         </h3>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px]">
-                          <span className="rounded bg-white/5 px-1 py-0.5 text-slate-300">
+                          <span className="rounded bg-[#101b2d] px-1.5 py-0.5 text-[#cbd5e1]">
                             {card.manaCost} mana
                           </span>
-                          <span className="rounded bg-white/5 px-1 py-0.5 text-slate-400">
+                          <span className="rounded bg-[#101b2d] px-1.5 py-0.5 text-[#94a3b8]">
                             {card.type}
                           </span>
                           {(card.civilizations ?? []).map((civ) => (
@@ -460,7 +468,7 @@ export function DeckBuilder({
                               key={civ}
                               className={`rounded border px-1 py-0.5 ${civClass(civ)}`}
                             >
-                              {civ}
+                              {formatCiv(civ)}
                             </span>
                           ))}
                         </div>
@@ -472,11 +480,11 @@ export function DeckBuilder({
                           aria-label={`Remove one ${card.name}`}
                           onClick={() => removeCard(card.uid)}
                           disabled={count === 0}
-                          className="size-7 cursor-pointer rounded-md border border-white/10 bg-white/5 text-sm font-bold transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-30"
+                          className="size-8 cursor-pointer rounded-md border border-[#24364d] bg-[#060910]/80 text-sm font-bold text-[#cbd5e1] transition hover:border-[#38d5ff]/40 disabled:cursor-not-allowed disabled:opacity-30"
                         >
                           −
                         </button>
-                        <span className="w-4 text-center text-xs font-semibold text-slate-300">
+                        <span className="w-4 text-center text-xs font-semibold text-[#cbd5e1]">
                           {count}
                         </span>
                         <button
@@ -484,14 +492,14 @@ export function DeckBuilder({
                           aria-label={`Add one ${card.name}`}
                           onClick={() => addCard(card.uid)}
                           disabled={!canAdd}
-                          className="size-7 cursor-pointer rounded-md border border-sky-400/25 bg-sky-400/10 text-sm font-bold text-sky-200 transition hover:bg-sky-400/20 disabled:cursor-not-allowed disabled:opacity-30"
+                          className="size-8 cursor-pointer rounded-md border border-[#00b8f0]/40 bg-[#00b8f0]/14 text-sm font-bold text-[#38d5ff] transition hover:bg-[#00b8f0]/24 disabled:cursor-not-allowed disabled:opacity-30"
                         >
                           +
                         </button>
                       </div>
                     </div>
 
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                    <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#64748b]">
                       {card.text || "No rules text available."}
                     </p>
                   </div>
@@ -501,18 +509,18 @@ export function DeckBuilder({
           </div>
 
           {visibleCards.length === 0 && (
-            <div className="rounded-xl border border-white/10 bg-white/[.03] p-6 text-center text-sm text-slate-400">
+            <div className="rounded-lg border border-[#24364d] bg-[#0b1322]/70 p-6 text-center text-sm text-[#94a3b8]">
               No cards match those filters.
             </div>
           )}
         </section>
 
-        <aside className="flex max-h-[46vh] shrink-0 flex-col overflow-y-auto border-t border-white/10 bg-[#0b1220] p-3 sm:p-4 lg:max-h-none lg:w-[380px] lg:border-l lg:border-t-0">
+        <aside className="custom-scrollbar flex max-h-[42dvh] shrink-0 flex-col overflow-y-auto border-t border-[#24364d] bg-[#0b1322] p-3 sm:p-4 lg:max-h-none lg:w-[360px] lg:border-l lg:border-t-0">
           <label
             htmlFor="deck-name"
-            className="text-xs font-semibold uppercase tracking-wider text-slate-400"
+            className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]"
           >
-            Deck name
+            Deck Name
           </label>
           <input
             id="deck-name"
@@ -523,23 +531,23 @@ export function DeckBuilder({
                 name: event.target.value.slice(0, 50),
               }))
             }
-            className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#070b14] px-3 py-2 text-sm text-white outline-none focus:border-sky-400/60"
+            className="dm-home-input mt-1.5 w-full px-3 py-2 text-sm"
           />
 
-          <div className="mt-3 rounded-xl border border-white/10 bg-white/[.03] p-3">
+          <div className="mt-3 rounded-lg border border-[#24364d] bg-[#060910]/65 p-3">
             <div className="flex items-end justify-between">
-              <span className="text-2xl font-black text-white">
+              <span className="text-2xl font-black text-[#f0f4ff]">
                 {current.cards.length}
-                <span className="text-sm font-medium text-slate-500">/40</span>
+                <span className="text-sm font-medium text-[#64748b]">/40</span>
               </span>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-[#94a3b8]">
                 {ready ? "Ready" : missing > 0 ? `${missing} to go` : "Check deck"}
               </span>
             </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#101b2d]">
               <div
                 className={`h-full rounded-full transition-all ${
-                  ready ? "bg-emerald-400" : "bg-sky-400"
+                  ready ? "bg-emerald-400" : "bg-[#00b8f0]"
                 }`}
                 style={{
                   width: `${Math.min(100, (current.cards.length / DECK_SIZE) * 100)}%`,
@@ -552,7 +560,7 @@ export function DeckBuilder({
                   key={civ}
                   className={`rounded border px-1.5 py-0.5 ${civClass(civ)}`}
                 >
-                  {civ.slice(0, 1)} {civCounts[civ] ?? 0}
+                  {civ.slice(0, 1)} {civCounts[civ.toLowerCase()] ?? 0}
                 </span>
               ))}
             </div>
@@ -561,7 +569,7 @@ export function DeckBuilder({
           {error && (
             <div
               role="alert"
-              className="mt-3 rounded-lg border border-red-400/25 bg-red-400/10 px-3 py-2 text-xs text-red-200"
+              className="mt-3 rounded-lg border border-[#b91c24]/60 bg-[#b91c24]/15 px-3 py-2 text-xs text-red-200"
             >
               {error}
             </div>
@@ -571,52 +579,52 @@ export function DeckBuilder({
             type="button"
             onClick={save}
             disabled={!ready || saving}
-            className="mt-3 w-full cursor-pointer rounded-xl bg-emerald-500 px-4 py-2.5 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
+            className="mt-3 w-full cursor-pointer rounded-[7px] border border-emerald-400/50 bg-emerald-500 px-4 py-2.5 text-sm font-bold text-[#04111f] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:border-[#24364d] disabled:bg-[#101b2d] disabled:text-[#64748b]"
           >
             {saving ? "Saving…" : ready ? "Save & Ready" : "Fill the deck to save"}
           </button>
 
           {unknownCards > 0 && (
-            <p className="mt-2 text-xs text-amber-300">
+            <p className="mt-2 text-xs text-[#e5bd65]">
               This deck contains cards the server no longer offers. Remove the
               highlighted entries before saving.
             </p>
           )}
           {overCopied && (
-            <p className="mt-2 text-xs text-amber-300">
+            <p className="mt-2 text-xs text-[#e5bd65]">
               One or more cards exceed the {MAX_COPIES}-copy limit.
             </p>
           )}
 
-          <h3 className="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Cards in deck
+          <h3 className="mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">
+            Cards in Deck
           </h3>
           <div className="mt-2 space-y-1.5 pb-4">
             {groupedDeck.length === 0 && (
-              <p className="rounded-lg border border-dashed border-white/10 px-3 py-6 text-center text-xs text-slate-500">
+              <p className="rounded-lg border border-dashed border-[#24364d] px-3 py-6 text-center text-xs text-[#64748b]">
                 Add cards from the catalog to begin.
               </p>
             )}
             {groupedDeck.map((entry) => (
               <div
                 key={entry.uid}
-                className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 ${
+                className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 ${
                   entry.card
-                    ? "border-white/10 bg-white/[.03]"
-                    : "border-amber-400/30 bg-amber-400/10"
+                    ? "border-[#24364d] bg-[#060910]/55"
+                    : "border-[#e5bd65]/40 bg-[#e5bd65]/10"
                 }`}
               >
-                <span className="w-6 shrink-0 text-center text-xs font-bold text-sky-300">
+                <span className="w-6 shrink-0 text-center text-xs font-bold text-[#38d5ff]">
                   {entry.count}×
                 </span>
-                <span className="min-w-0 flex-1 truncate text-xs text-slate-200">
+                <span className="min-w-0 flex-1 truncate text-xs text-[#f0f4ff]">
                   {entry.card?.name ?? `Unknown card (${entry.uid.slice(0, 8)}…)`}
                 </span>
                 <button
                   type="button"
                   aria-label={`Remove ${entry.card?.name ?? "card"}`}
                   onClick={() => removeCard(entry.uid)}
-                  className="cursor-pointer rounded-md px-1.5 py-0.5 text-xs text-red-300 transition hover:bg-red-400/10"
+                  className="cursor-pointer rounded-md px-1.5 py-0.5 text-xs text-red-300 transition hover:bg-[#b91c24]/20"
                 >
                   Remove
                 </button>

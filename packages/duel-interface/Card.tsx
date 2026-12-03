@@ -17,6 +17,8 @@ export interface CardProps {
   selected?: boolean;
   summonEffect?: boolean;
   summonCivs?: Civilization[];
+  manaEffect?: boolean;
+  manaCivs?: Civilization[];
   combatRole?: "attacker" | "defender" | "blocker" | null;
   inHand?: boolean;
   onAddToBattlezone?: (virtualId: string) => void;
@@ -39,6 +41,8 @@ export function Card({
   selected = false,
   summonEffect = false,
   summonCivs,
+  manaEffect = false,
+  manaCivs,
   combatRole = null,
   inHand = false,
   canAddToBattlezone = true,
@@ -100,6 +104,8 @@ export function Card({
 
   const activeCivs: (Civilization | "default")[] =
     summonCivs && summonCivs.length > 0 ? summonCivs : ["default"];
+  const activeManaCivs: (Civilization | "default")[] =
+    manaCivs && manaCivs.length > 0 ? manaCivs : ["default"];
 
   const cardClasses = [
     "group relative flex-shrink-0 h-full dm-card",
@@ -108,6 +114,8 @@ export function Card({
     interactable && !inHand && hasTapAbility && !rotated ? "dm-card-tap-ready" : "",
     summonEffect ? "dm-card-summon" : "",
     summonEffect && activeCivs[0] !== "default" ? `dm-civ-${activeCivs[0]}` : "",
+    manaEffect ? "dm-card-mana" : "",
+    manaEffect && activeManaCivs[0] !== "default" ? `dm-civ-${activeManaCivs[0]}` : "",
     combatRole === "attacker" ? "dm-card-combat-attacker" : "",
     combatRole === "defender" ? "dm-card-combat-defender" : "",
     combatRole === "blocker" ? "dm-card-blocker-flash" : "",
@@ -160,6 +168,16 @@ export function Card({
           <span className="dm-card-vfx" aria-hidden="true">
             {activeCivs.map((civ) => (
               <span key={civ} className={`dm-vfx-layer dm-vfx-${civ}`}>
+                <i /><i /><i /><i /><i /><i />
+              </span>
+            ))}
+          </span>
+        )}
+
+        {manaEffect && (
+          <span className="dm-card-mana-vfx" aria-hidden="true">
+            {activeManaCivs.map((civ) => (
+              <span key={civ} className={`dm-mana-layer dm-vfx-${civ}`}>
                 <i /><i /><i /><i /><i /><i />
               </span>
             ))}

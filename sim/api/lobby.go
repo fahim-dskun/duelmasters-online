@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +45,7 @@ type lobbyRoom struct {
 	ID        string
 	Name      string
 	Mode      string
+	Public    bool
 	HostID    string
 	CreatedAt time.Time
 	Seats     [4]*lobbySeat
@@ -92,6 +94,7 @@ type lobbyRoomView struct {
 	ID          string          `json:"id"`
 	Name        string          `json:"name"`
 	Mode        string          `json:"mode"`
+	Public      bool            `json:"public"`
 	MaxPlayers  int             `json:"maxPlayers"`
 	Started     bool            `json:"started"`
 	MatchID     string          `json:"matchId,omitempty"`
@@ -116,7 +119,7 @@ func newLobby() *Lobby {
 	return &Lobby{rooms: make(map[string]*lobbyRoom)}
 }
 
-func (l *Lobby) create(username string, deck []string, mode string) (*lobbyRoom, *lobbySeat) {
+func (l *Lobby) create(username string, deck []string, mode string, public bool) (*lobbyRoom, *lobbySeat) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
@@ -145,12 +148,44 @@ func (l *Lobby) create(username string, deck []string, mode string) (*lobbyRoom,
 		ID:        id,
 		Name:      fmt.Sprintf("%s's %s room", username, mode),
 		Mode:      mode,
+		Public:    public,
 		HostID:    seat.UID,
 		CreatedAt: time.Now(),
 	}
 	room.Seats[0] = seat
 	l.rooms[id] = room
 	return room, seat
+}
+
+// PublicRoomSummary deliberately omits tokens, decks, seat IDs and match data.
+type publicRoomSummary struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Mode        string `json:"mode"`
+	PlayerCount int    `json:"playerCount"`
+	MaxPlayers  int    `json:"maxPlayers"`
+	CreatedAt   int64  `json:"createdAt"`
+}
+
+func (l *Lobby) publicRooms() []publicRoomSummary {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.pruneLocked(time.Now())
+	result := make([]publicRoomSummary, 0)
+	for _, room := range l.rooms {
+		count := occupiedSeats(room)
+		if !room.Public || room.Started || count == 0 || count >= room.maxPlayers() {
+			continue
+		}
+		result = append(result, publicRoomSummary{ID: room.ID, Name: room.Name, Mode: room.Mode, PlayerCount: count, MaxPlayers: room.maxPlayers(), CreatedAt: room.CreatedAt.Unix()})
+	}
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].CreatedAt == result[j].CreatedAt {
+			return result[i].ID < result[j].ID
+		}
+		return result[i].CreatedAt > result[j].CreatedAt
+	})
+	return result
 }
 
 func (l *Lobby) pruneLocked(now time.Time) {
@@ -177,6 +212,7 @@ func (l *Lobby) viewLocked(room *lobbyRoom, viewerID string) lobbyRoomView {
 		ID:         room.ID,
 		Name:       room.Name,
 		Mode:       mode,
+		Public:     room.Public,
 		MaxPlayers: maxPlayers,
 		Started:    room.Started,
 		MatchID:    room.MatchID,

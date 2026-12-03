@@ -62,6 +62,9 @@ type PlayerState struct {
 
 // MatchState stores information about the current state of the match in the eyes of a given player
 type MatchState struct {
+	TurnDeadline   int64        `json:"turnDeadline,omitempty"`
+	ServerNow      int64        `json:"serverNow,omitempty"`
+	TurnID         uint64       `json:"turnId,omitempty"`
 	MyTurn         bool         `json:"myTurn"`
 	HasAddedMana   bool         `json:"hasAddedManaThisRound"`
 	HasAttacked    bool         `json:"hasAttackedThisRound"`

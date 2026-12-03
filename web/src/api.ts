@@ -3,6 +3,7 @@ import type {
   Health,
   MatchToken,
   RoomMode,
+  PublicRoomSummary,
   RoomResponse,
   RoomView,
 } from "./types";
@@ -78,10 +79,12 @@ export const api = {
 
   cards: () => request<CardInfo[]>("/api/cards"),
 
-  createRoom: (username: string, deck?: string[], mode: RoomMode = "2v2") =>
+  publicRooms: (signal?: AbortSignal) => request<PublicRoomSummary[]>("/api/rooms", { signal, cache: "no-store" }),
+
+  createRoom: (username: string, deck?: string[], mode: RoomMode = "2v2", isPublic = false) =>
     request<RoomResponse>("/api/rooms", {
       method: "POST",
-      body: JSON.stringify({ username, deck, mode }),
+      body: JSON.stringify({ username, deck, mode, public: isPublic }),
     }),
 
   getRoom: (roomId: string, token?: string) =>

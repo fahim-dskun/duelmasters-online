@@ -64,6 +64,7 @@ func (api *API) Start(port string) {
 	// Public room flow used by the bundled browser app. These endpoints are
 	// unauthenticated by design: a room link is the invite, and each player gets
 	// a signed room token that is exchanged for a match websocket token.
+	api.HandleFunc("GET /api/rooms", api.listPublicRoomsHandler)
 	api.HandleFunc("POST /api/rooms", api.createRoomHandler)
 	api.HandleFunc("GET /api/rooms/{id}", api.getRoomHandler)
 	api.HandleFunc("POST /api/rooms/{id}/join", api.joinRoomHandler)

@@ -1,12 +1,39 @@
-# Duel Masters V2.0
+# Duel Masters V2.5
 
-**Start here:** [Deployment guide](docs/DEPLOYMENT.md) · [FAQ](FAQ.md) · [Verification report](docs/VERIFICATION.md) · [Asset permissions](docs/ASSETS.md)
+**Start here:** [Deployment guide](docs/DEPLOYMENT.md) · [FAQ](FAQ.md) · [Verification report](docs/VERIFICATION.md) · [Asset permissions](docs/ASSETS.md) · [Privacy](PRIVACY.md)
 
 This is a source-only deployment candidate, not a verified live service. Run the GitHub checks and review asset permissions before public distribution.
 
+**V2.5 opening and turn clocks:** See [V2.5 rules and test checklist](docs/V2.5.md). The opening is decided by rock-paper-scissors, with automatic choices after 10 seconds.
+
 **Arena update (V1.1):** See [ARENA-UPDATE.md](docs/history/ARENA-UPDATE.md) for the new battle UI, effect details, validation and Windows launch steps. Double-click `PLAY.cmd` or `SHARE.cmd` to build on first launch.
 
-A multiplayer browser simulator for the [Duel Masters Trading Card Game](<https://duelmasters.fandom.com/wiki/Duel_Masters_(Card_Game)>), with a cooperative **2v2 Team Combat** mode.
+A multiplayer browser simulator for the [Duel Masters Trading Card Game](<https://duelmasters.fandom.com/wiki/Duel_Masters_(Card_Game)>), with **1v1 Duel** and a cooperative **2v2 Team Combat** mode.
+
+[Project GitHub](https://github.com/fahim-dskun/duelmasters-online) · [Discord community](https://discord.gg/umEpkDB) · [Original upstream repository](https://github.com/sindreslungaard/duel-masters)
+
+## Custom rules & differences from official Duel Masters
+
+**This is an unofficial fan simulator with house rules.** The following rules apply to normal website-created rooms in V2.5; they are project-specific choices, not a claim that these are the official tabletop or tournament rules.
+
+| Feature | How it works in this simulator |
+|---|---|
+| 1v1 Duel | Two players, separate 40-card decks, alternating turns. The opening and turn-clock rules below apply. |
+| Rock-paper-scissors (RPS) | Before the first turn, both players (or team representatives) have 10 seconds to choose rock, paper or scissors. Choices are locked and hidden until reveal. Missing moves are randomly selected by the server; ties replay. The winner's side starts. |
+| 2v2 Team Combat | A custom four-player format, with two players per team. Each has an independent deck, hand, mana, shields, battle zone and graveyard. |
+| Team representative | In 2v2, teammates have 10 seconds to nominate themselves or each other. Matching votes or a single vote select the nominee; conflicting votes or no votes are resolved randomly between the two seats. Only the representatives play RPS. |
+| Team turn order | The winning team's first seat opens, regardless of which teammate represented it. The cycle is A1 → B1 → A2 → B2 → A1; a Team B win starts at B1. Eliminated seats are skipped. |
+| Team combat | Players may attack either opposing player or either opponent's eligible creatures. When blocking is allowed, the attacked player gets the first opportunity to block, followed by their teammate. |
+| Team victory | Damage, deck-out or resignation eliminates the individual player. The match continues while a teammate survives. A team loses only when both of its players are eliminated. |
+| 60-second turn clock | Every turn has a server-controlled 60-second limit. At expiry, new turn actions are rejected and play passes once pending effects resolve. Optional unanswered prompts are declined; required prompts use server-selected defaults. The timeout can override effects that prevent voluntary turn ending. |
+
+The opening RPS selects the starting side only; it does not change team seating or the rest of the duel's turn rotation. The older authenticated developer match API is an exception: it retains its configured starter and untimed behavior for compatibility.
+
+Read the [full V2.5 rules and test checklist](docs/V2.5.md), [2v2 development notes (historical)](docs/history/2V2_PROGRESS_REPORT.md) and [FAQ](FAQ.md). Card-specific team interactions and clock-expiry behavior have not been exhaustively verified. See [known limitations](#known-limitations) and the [verification report](docs/VERIFICATION.md).
+
+## Credits and AI disclosure
+
+This fan project is maintained by Dskun and based on Shobu.io / [Duel Masters by Sindre Slungaard](https://github.com/sindreslungaard/duel-masters). The original MIT copyright and license are preserved in [LICENSE](LICENSE). Development of this fork has relied substantially on AI-assisted tools, including ChatGPT and OpenCode, for coding, debugging, UI work, documentation and testing assistance. AI-generated changes require human review and may contain errors. This is not an official product, and attribution is not permission to distribute third-party assets. See [asset permissions](docs/ASSETS.md).
 
 > [!NOTE]
 > This repository is not affiliated with the Duel Masters trademark or its owner Wizards of the Coast.
@@ -59,7 +86,7 @@ Or double-click `dist\duel-masters.exe`. The browser opens at:
 http://localhost:3001
 ```
 
-Create a room, copy the invite link, and send it to three friends. They do not need an account or any software.
+Create a room, copy the invite link, and send it to one friend for 1v1 or three friends for 2v2. They do not need an account or any software.
 
 ### 3. Play with friends over the internet
 
@@ -99,13 +126,14 @@ Allow port 3001 through Windows Firewall if prompted.
 
 ## How a game flows
 
-1. **Create a room** on the home page. You become the host.
-2. **Share the invite link.** Each friend opens it and takes an open seat.
-3. **Build a deck.** Every player needs exactly 40 cards, with at most 4 copies of any card. Decks are stored on the server and are never shown to other players.
+1. **Enter a player name**, choose 1v1 or 2v2, and create a room. Choose Private (default, unlisted) or Public (listed for everyone browsing this server). You become the host.
+2. **Share the invite link or browse Public Rooms.** The home page groups joinable rooms by format after you enter a player name; it refreshes roughly every four seconds. Join opens the room, where you confirm your seat. Full, started, expired and empty rooms are not listed. Private rooms are still joinable via their link or code; they are not password-protected.
+3. **Build a deck.** Every player needs exactly 40 cards, with at most 4 copies of any card. Your saved deck library and player name stay in browser localStorage. The chosen deck and player name are sent to the server for the room/match and kept in memory by default (leave the optional result webhook unset). Other players cannot see your saved deck library. See [privacy and storage](PRIVACY.md).
 4. **Host starts the match** once all seats for the selected mode are ready.
-5. **Play in the browser.** Teams alternate turns `A1 → B1 → A2 → B2`. The first player to lose ends the match for their whole team.
+5. **Determine the starting side.** Once everyone connects, play the 10-second rock-paper-scissors opening. In 2v2, nominate a representative first. Ties replay; missed choices are filled by the server.
+6. **Play in the browser.** In 1v1, players alternate turns; in 2v2, the existing cyclic order is `A1 → B1 → A2 → B2`, starting with the winning team’s first seat. A team loses when both its players are eliminated. Each turn has a 60-second server-controlled clock.
 
-Rooms are in-memory. Restarting the server clears open rooms and invite links. Even a stable signing secret does not preserve rooms or matches across a restart.
+Rooms are in-memory. Unstarted rooms expire after six hours; closing a tab does not immediately release your seat. Use Leave room before closing the lobby. Restarting the server clears open rooms and invite links. Even a stable signing secret does not preserve rooms or matches across a restart.
 
 ### 2v2 rules used by this build
 
@@ -113,7 +141,7 @@ Rooms are in-memory. Restarting the server clears open rooms and invite links. E
 - Every player has their own deck, hand, mana, shields, creatures, and graveyard.
 - You may attack either enemy player or either enemy's creatures.
 - The attacked player chooses whether to block first; their teammate gets a second chance.
-- Losing by damage, deck-out, or forfeit loses the match for the whole team.
+- Damage, deck-out or forfeit eliminates only the affected player. Their teammate continues playing, eliminated seats are skipped, and the team loses only when both teammates are eliminated.
 - Spectators see public zones and hand counts, never private hands.
 
 ---

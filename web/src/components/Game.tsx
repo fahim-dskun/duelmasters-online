@@ -75,18 +75,18 @@ export function Game({
 
   if (error) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#070b14] px-4 text-slate-100">
-        <div className="w-full max-w-md rounded-2xl border border-red-400/20 bg-[#0d1526] p-6 text-center shadow-2xl">
-          <h1 className="text-lg font-bold text-white">Could not open the table</h1>
-          <p className="mt-2 text-sm text-slate-400">{error}</p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
+      <main className="dm-home-bg flex min-h-screen items-center justify-center px-4 text-[#f0f4ff]">
+        <div className="dm-home-panel w-full max-w-md p-6 text-center">
+          <h1 className="dm-font-display text-lg font-bold text-[#f0f4ff]">Could not open the table</h1>
+          <p className="mt-2 text-sm text-[#94a3b8]">{error}</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
               type="button"
               onClick={() => {
                 playUiClickSound();
                 setAttempt((value) => value + 1);
               }}
-              className="cursor-pointer rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+              className="dm-home-btn-primary cursor-pointer px-4 py-2 text-sm font-bold"
             >
               Try again
             </button>
@@ -96,7 +96,7 @@ export function Game({
                 playUiClickSound();
                 onHome();
               }}
-              className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10"
+              className="dm-home-btn-secondary cursor-pointer px-4 py-2 text-sm font-semibold"
             >
               Back to home
             </button>
@@ -108,12 +108,12 @@ export function Game({
 
   if (!matchToken) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#070b14] px-4 text-slate-100">
-        <div className="rounded-2xl border border-sky-500/20 bg-[#0d1526] px-8 py-7 text-center shadow-2xl">
-          <div className="text-lg font-semibold tracking-wide">
+      <main className="dm-home-bg flex min-h-screen items-center justify-center px-4 text-[#f0f4ff]">
+        <div className="dm-home-panel px-8 py-7 text-center">
+          <div className="dm-font-display text-lg font-bold tracking-wide">
             {spectator ? "Joining the spectator view…" : "Taking your seat…"}
           </div>
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-[#94a3b8]">
             Preparing the duel table.
           </p>
         </div>

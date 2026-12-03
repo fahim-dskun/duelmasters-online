@@ -1,3 +1,20 @@
+# V2.5 — Opening ritual and timed turns
+
+- Added server-controlled rock-paper-scissors to both browser room modes, with private locked moves, ten-second fallback, tie replays and animated reveal.
+- Added 2v2 team nominations and random resolution of conflicting votes; existing cyclic seat order is retained.
+- Added synchronized 60-second turn clock, expiry auto-pass, stale input rejection and default resolution for outstanding prompts.
+- Added glowing hand icons and synthesized wind sounds using the existing mute preference.
+- Updated the homepage subtitle, project GitHub link, release metadata, instructions and tests; retained V2.01 features.
+
+# V2.01 — Public room directory and release preparation
+
+- Replaced the star favicon with a resized supplied arena emblem.
+- Added public/private visibility to room creation; private remains the default.
+- Added a live directory of joinable public 1v1 and 2v2 rooms with occupancy and manual refresh.
+- Added the Discord footer link and room visibility indicators.
+- Retained browser-local nickname/deck keys; nicknames now persist when entered on the home page.
+- Added API, storage and browser regression tests, privacy information and AI/upstream attribution.
+
 # V2.0 hosting preparation (deployment candidate)
 
 - Added free Render Blueprint with health check and CI-gated automatic deployment.

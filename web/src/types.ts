@@ -12,6 +12,15 @@ export interface CardInfo {
 
 export type RoomMode = "1v1" | "2v2";
 
+export interface PublicRoomSummary {
+  id: string;
+  name: string;
+  mode: RoomMode;
+  playerCount: number;
+  maxPlayers: number;
+  createdAt: number;
+}
+
 export interface RoomSeat {
   seat: number;
   team: number;
@@ -26,6 +35,7 @@ export interface RoomView {
   id: string;
   name: string;
   mode: RoomMode;
+  public?: boolean;
   maxPlayers: number;
   started: boolean;
   matchId?: string;
@@ -52,6 +62,7 @@ export interface MatchToken {
 }
 
 export interface Health {
+  version?: string;
   status: string;
   cards: number;
   rooms: number;

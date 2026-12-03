@@ -19,6 +19,7 @@ type createRoomRequest struct {
 	Username string   `json:"username"`
 	Deck     []string `json:"deck"`
 	Mode     string   `json:"mode"`
+	Public   bool     `json:"public"`
 }
 
 type joinRoomRequest struct {
@@ -91,7 +92,11 @@ func (api *API) createRoomHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	room, seat := api.lobby.create(username, body.Deck, mode)
+	if _, err := jwtSecret(); err != nil {
+		write(w, http.StatusInternalServerError, Json{"message": "The server could not start a room"})
+		return
+	}
+	room, seat := api.lobby.create(username, body.Deck, mode, body.Public)
 	token, err := signLobbyToken(room.ID, seat.UID, seat.Username)
 	if err != nil {
 		logrus.Errorf("Could not sign a room token: %v", err)
@@ -104,6 +109,11 @@ func (api *API) createRoomHandler(w http.ResponseWriter, r *http.Request) {
 	api.lobby.mu.Unlock()
 
 	write(w, http.StatusCreated, roomResponse{Room: view, Token: token})
+}
+
+func (api *API) listPublicRoomsHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	write(w, http.StatusOK, api.lobby.publicRooms())
 }
 
 func (api *API) joinRoomHandler(w http.ResponseWriter, r *http.Request) {
@@ -122,6 +132,7 @@ func (api *API) joinRoomHandler(w http.ResponseWriter, r *http.Request) {
 	if token := bearerToken(r); token != "" {
 		if session, err := parseLobbyToken(token); err == nil && session.RoomID == roomID {
 			api.lobby.mu.Lock()
+			api.lobby.pruneLocked(time.Now())
 			room := api.lobby.rooms[roomID]
 			if room == nil {
 				api.lobby.mu.Unlock()
@@ -162,6 +173,7 @@ func (api *API) joinRoomHandler(w http.ResponseWriter, r *http.Request) {
 	api.lobby.mu.Lock()
 	defer api.lobby.mu.Unlock()
 
+	api.lobby.pruneLocked(time.Now())
 	room := api.lobby.rooms[roomID]
 	if room == nil {
 		write(w, http.StatusNotFound, Json{"message": "That room no longer exists"})
@@ -211,6 +223,7 @@ func (api *API) joinRoomHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api *API) getRoomHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	roomID := strings.TrimSpace(r.PathValue("id"))
 
 	viewerID := ""
@@ -221,6 +234,7 @@ func (api *API) getRoomHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	api.lobby.mu.Lock()
+	api.lobby.pruneLocked(time.Now())
 	room := api.lobby.rooms[roomID]
 	if room == nil {
 		api.lobby.mu.Unlock()
@@ -257,6 +271,7 @@ func (api *API) updateDeckHandler(w http.ResponseWriter, r *http.Request) {
 	api.lobby.mu.Lock()
 	defer api.lobby.mu.Unlock()
 
+	api.lobby.pruneLocked(time.Now())
 	room := api.lobby.rooms[roomID]
 	if room == nil {
 		write(w, http.StatusNotFound, Json{"message": "That room no longer exists"})
@@ -286,6 +301,7 @@ func (api *API) leaveRoomHandler(w http.ResponseWriter, r *http.Request) {
 	api.lobby.mu.Lock()
 	defer api.lobby.mu.Unlock()
 
+	api.lobby.pruneLocked(time.Now())
 	room := api.lobby.rooms[roomID]
 	if room == nil {
 		write(w, http.StatusNotFound, Json{"message": "That room no longer exists"})
@@ -307,6 +323,7 @@ func (api *API) leaveRoomHandler(w http.ResponseWriter, r *http.Request) {
 		for i := 0; i < room.maxPlayers(); i++ {
 			if seat := room.Seats[i]; seat != nil {
 				room.HostID = seat.UID
+				room.Name = seat.Username + "'s " + room.Mode + " room"
 				break
 			}
 		}
@@ -327,6 +344,7 @@ func (api *API) startRoomHandler(w http.ResponseWriter, r *http.Request) {
 	api.lobby.mu.Lock()
 	defer api.lobby.mu.Unlock()
 
+	api.lobby.pruneLocked(time.Now())
 	room := api.lobby.rooms[roomID]
 	if room == nil {
 		write(w, http.StatusNotFound, Json{"message": "That room no longer exists"})
@@ -389,6 +407,7 @@ func (api *API) startRoomHandler(w http.ResponseWriter, r *http.Request) {
 			seats[0].UID,
 		)
 	}
+	m.EnableArenaRules()
 	room.Started = true
 	room.MatchID = m.ID
 	room.StartedAt = time.Now()
@@ -408,6 +427,7 @@ func (api *API) roomTokenHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	api.lobby.mu.Lock()
+	api.lobby.pruneLocked(time.Now())
 	room := api.lobby.rooms[roomID]
 	if room == nil {
 		api.lobby.mu.Unlock()
@@ -454,6 +474,7 @@ func (api *API) spectateRoomHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	api.lobby.mu.Lock()
+	api.lobby.pruneLocked(time.Now())
 	room := api.lobby.rooms[roomID]
 	if room == nil {
 		api.lobby.mu.Unlock()
@@ -491,11 +512,13 @@ func (api *API) spectateRoomHandler(w http.ResponseWriter, r *http.Request) {
 
 func (api *API) healthHandler(w http.ResponseWriter, r *http.Request) {
 	api.lobby.mu.Lock()
+	api.lobby.pruneLocked(time.Now())
 	roomCount := len(api.lobby.rooms)
 	api.lobby.mu.Unlock()
 
 	write(w, http.StatusOK, Json{
 		"status":   "ok",
+		"version":  "2.5",
 		"localDev": os.Getenv("local_dev") == "true",
 		"webReady": hasRealWebBuild(),
 		"cards":    len(GetCache()),
