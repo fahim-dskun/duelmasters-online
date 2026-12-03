@@ -52,7 +52,7 @@ export function Footer({ statusText, className = "" }: FooterProps) {
         </p>
 
         <span className="shrink-0 text-xs font-medium tracking-wide text-[#94a3b8]/80">
-          Version 2.5
+          Version 2.8
         </span>
       </div>
 

@@ -28,6 +28,7 @@ type Team struct {
 type SeatConfig struct {
 	UID      string   `json:"userId"`
 	Username string   `json:"username"`
+	Avatar   string   `json:"avatar,omitempty"`
 	Deck     []string `json:"deck"`
 }
 
@@ -47,18 +48,38 @@ type Match struct {
 	Player1 *PlayerReference `json:"-"`
 	Player2 *PlayerReference `json:"-"`
 
-	spectators        internal.ConcurrentDictionary[Spectator] `json:"-"`
-	persistentEffects map[int]PersistentEffect
-	Turn              byte `json:"-"`
-	Started           bool `json:"started"`
-	Visible           bool `json:"visible"`
-	Step              interface{}
+	spectators           internal.ConcurrentDictionary[Spectator] `json:"-"`
+	SpectatorRevealHands bool                                       `json:"-"`
+	persistentEffects    map[int]PersistentEffect
+	Turn                 byte `json:"-"`
+	Started              bool `json:"started"`
+	Visible              bool `json:"visible"`
+	Step                 interface{}
 
-	arenaRules     bool
-	opening        *openingState
-	turnDeadline   atomic.Int64
-	turnGeneration atomic.Uint64
-	turnTimer      *time.Timer
+	arenaRules           bool
+	opening              *openingState
+	clockMu              sync.Mutex
+	turnPreset           string
+	turnDuration         time.Duration
+	turnRemainingMs      int64
+	turnPaused           bool
+	turnDeadline         atomic.Int64
+	turnGeneration       atomic.Uint64
+	turnTimer            *time.Timer
+	decisionActive       bool
+	decisionPlayer       *Player
+	decisionPromptID     uint64
+	decisionDeadline     int64
+	decisionRemainingMs  int64
+	decisionPaused       bool
+	decisionWake         chan struct{}
+	disconnectPauseCount int
+
+	chatMu       sync.Mutex
+	chatHistory  []server.ChatMessage
+	finishMu     sync.Mutex
+	finishOnce   sync.Once
+	onMatchEnded func(matchID string)
 
 	StartingPlayerID    string
 	PlayerSelectingToss string
@@ -124,6 +145,8 @@ func (m *Match) Dispose() {
 	// prompt it is currently waiting on, and it must unwind without resolving
 	// more of the game.
 	m.ending.Store(true)
+	m.stopAllTimers()
+	m.notifyMatchEnded()
 
 	logrus.Debugf("Disposing match %s", m.ID)
 
@@ -877,8 +900,30 @@ func (m *Match) resignPlayer(p *PlayerReference) {
 	}, SequentialEvent)
 }
 
+// SetOnMatchEnded registers a callback invoked once when the match ends or is disposed.
+func (m *Match) SetOnMatchEnded(fn func(matchID string)) {
+	m.finishMu.Lock()
+	m.onMatchEnded = fn
+	m.finishMu.Unlock()
+}
+
+func (m *Match) notifyMatchEnded() {
+	m.finishOnce.Do(func() {
+		m.finishMu.Lock()
+		cb := m.onMatchEnded
+		m.finishMu.Unlock()
+		if cb != nil {
+			cb(m.ID)
+		}
+	})
+}
+
 // End ends the match
 func (m *Match) End(winner *Player, winnerStr string) {
+	m.endMatch(winner, winnerStr, false)
+}
+
+func (m *Match) endMatch(winner *Player, winnerStr string, wonByDisconnect bool) {
 
 	logrus.Debugf("Attempting to end match %s", m.ID)
 
@@ -887,8 +932,11 @@ func (m *Match) End(winner *Player, winnerStr string) {
 		return
 	}
 
+	m.stopAllTimers()
+	m.notifyMatchEnded()
+
 	if m.Started {
-		duel, matchResultGenerated := m.SaveMatchHistory(winner, false)
+		duel, matchResultGenerated := m.SaveMatchHistory(winner, wonByDisconnect)
 
 		m.Broadcast(server.WarningMessage{
 			Header:  "error",
@@ -1010,7 +1058,7 @@ func duelFinishedWinner(winnerUID string, players []*PlayerReference) *server.Du
 	}
 	for _, p := range players {
 		if p.UID == winnerUID {
-			return &server.DuelFinishedPlayer{UID: p.UID, Username: p.Username}
+			return &server.DuelFinishedPlayer{UID: p.UID, Username: p.Username, Avatar: p.Avatar}
 		}
 	}
 	return &server.DuelFinishedPlayer{UID: winnerUID}
@@ -1018,19 +1066,53 @@ func duelFinishedWinner(winnerUID string, players []*PlayerReference) *server.Du
 
 // ColorChat sends a chat message with color
 func (m *Match) ColorChat(sender string, message string, color string) {
+	m.ColorChatWithAvatar(sender, "", message, color)
+}
+
+func (m *Match) ColorChatWithAvatar(sender string, avatar string, message string, color string) {
 	msg := &server.ChatMessage{
 		Header:  "chat",
 		Message: message,
 		Sender:  sender,
+		Avatar:  avatar,
 		Color:   color,
 	}
+
+	m.chatMu.Lock()
+	m.chatHistory = append(m.chatHistory, *msg)
+	if len(m.chatHistory) > 500 {
+		m.chatHistory = append([]server.ChatMessage(nil), m.chatHistory[len(m.chatHistory)-500:]...)
+	}
+	m.chatMu.Unlock()
 
 	m.Broadcast(msg)
 }
 
+func (m *Match) sendChatHistory(s *server.Socket) {
+	if s == nil {
+		return
+	}
+	m.chatMu.Lock()
+	if len(m.chatHistory) == 0 {
+		m.chatMu.Unlock()
+		return
+	}
+	history := make([]server.ChatMessage, len(m.chatHistory))
+	copy(history, m.chatHistory)
+	m.chatMu.Unlock()
+	s.Send(server.ChatHistoryMessage{
+		Header:   "chat_history",
+		Messages: history,
+	})
+}
+
 func (m *Match) ReportActionInChat(player *Player, message string) {
 	sender := fmt.Sprintf("Server_%d", m.getPlayerMatchId(player))
-	m.ColorChat(sender, message, "#ccc")
+	avatar := ""
+	if ref := m.PlayerRef(player); ref != nil {
+		avatar = ref.Avatar
+	}
+	m.ColorChatWithAvatar(sender, avatar, message, "#ccc")
 }
 
 // Chat sends a chat message with the default color
@@ -1057,6 +1139,7 @@ func (m *Match) playerState(p *PlayerReference, revealHand bool) server.PlayerSt
 	}
 	state := *p.Player.Denormalized()
 	state.Username = p.Username
+	state.Avatar = p.Avatar
 	state.Color = p.Color
 	if !revealHand {
 		state.Hand = []server.CardState{}
@@ -1064,7 +1147,8 @@ func (m *Match) playerState(p *PlayerReference, revealHand bool) server.PlayerSt
 	return state
 }
 
-// No player's hidden hand is sent to their teammate, opponents or spectators.
+// No player's hidden hand is sent to their teammate or opponents. Spectators
+// see hands only when SpectatorRevealHands is enabled for the room.
 func (m *Match) BroadcastState() {
 	refs := m.allPlayers()
 	if len(refs) < 2 {
@@ -1075,6 +1159,12 @@ func (m *Match) BroadcastState() {
 	if active := m.CurrentPlayer(); active != nil {
 		activeUsername = active.Username
 	}
+	now := time.Now().UnixMilli()
+	snap := m.snapshotTimers(now)
+	m.joinMu.Lock()
+	disconnected := m.disconnectedPlayersLocked(now)
+	m.joinMu.Unlock()
+
 	for _, p := range refs {
 		if p.Socket == nil {
 			continue
@@ -1084,42 +1174,70 @@ func (m *Match) BroadcastState() {
 			continue
 		}
 		state := server.MatchState{
-			MyTurn:         m.Turn == p.Player.Turn,
-			HasAddedMana:   p.Player.HasChargedMana,
-			HasAttacked:    m.Turn == p.Player.Turn && isAttackStep,
-			CanChargeMana:  p.Player.CanChargeMana,
-			Me:             m.playerState(p, true),
-			Opponent:       m.playerState(opponent, false),
-			TeamDuel:       m.TeamDuel,
-			Seat:           p.Player.Turn,
-			ActiveSeat:     m.Turn,
-			ActiveUsername: activeUsername,
-			TurnDeadline:   m.turnDeadline.Load(), ServerNow: time.Now().UnixMilli(), TurnID: m.turnGeneration.Load(),
-			TeamIndex: m.teamForPlayer(p.Player),
+			MyTurn:              m.Turn == p.Player.Turn,
+			HasAddedMana:        p.Player.HasChargedMana,
+			HasAttacked:         m.Turn == p.Player.Turn && isAttackStep,
+			CanChargeMana:       p.Player.CanChargeMana,
+			Me:                  m.playerState(p, true),
+			Opponent:            m.playerState(opponent, false),
+			TeamDuel:            m.TeamDuel,
+			Seat:                p.Player.Turn,
+			ActiveSeat:          m.Turn,
+			ActiveUsername:      activeUsername,
+			TurnDeadline:        snap.turnDeadline,
+			ServerNow:           snap.serverNow,
+			TurnID:              m.turnGeneration.Load(),
+			TurnDurationSeconds: snap.turnDurationSeconds,
+			TurnRemainingMs:     snap.turnRemainingMs,
+			TurnPaused:          snap.turnPaused,
+			DecisionDeadline:    snap.decisionDeadline,
+			DecisionRemainingMs: snap.decisionRemainingMs,
+			DecisionPaused:      snap.decisionPaused,
+			DecisionSeat:        snap.decisionSeat,
+			DecisionUsername:    snap.decisionUsername,
+			DisconnectedPlayers: disconnected,
+			TeamIndex:           m.teamForPlayer(p.Player),
 		}
 		if teammate := m.teammate(p.Player); teammate != nil {
-			state.Teammate = m.playerStatePointer(teammate)
+			state.Teammate = m.playerStatePointer(teammate, false)
 			for _, candidate := range refs {
 				if candidate != opponent && candidate != p && candidate != teammate {
-					state.OtherOpponent = m.playerStatePointer(candidate)
+					state.OtherOpponent = m.playerStatePointer(candidate, false)
 				}
 			}
 		}
 		p.Socket.Send(&server.MatchStateMessage{Header: "state_update", State: state})
 	}
-	// Spectators see four public board states, never hidden hands.
 	a := m.Teams[0].Players[0]
 	b := m.Teams[1].Players[0]
 	if a == nil || b == nil {
 		a, b = refs[0], refs[1]
 	}
-	state := server.MatchState{Spectator: true, TeamDuel: m.TeamDuel, ActiveSeat: m.Turn,
-		ActiveUsername: activeUsername,
-		TurnDeadline:   m.turnDeadline.Load(), ServerNow: time.Now().UnixMilli(), TurnID: m.turnGeneration.Load(),
-		Me: m.playerState(a, false), Opponent: m.playerState(b, false)}
+	revealSpectatorHands := m.SpectatorRevealHands
+	state := server.MatchState{
+		Spectator:             true,
+		SpectatorHandsVisible: revealSpectatorHands,
+		TeamDuel:              m.TeamDuel,
+		ActiveSeat:            m.Turn,
+		ActiveUsername:        activeUsername,
+		TurnDeadline:          snap.turnDeadline,
+		ServerNow:             snap.serverNow,
+		TurnID:                m.turnGeneration.Load(),
+		TurnDurationSeconds:   snap.turnDurationSeconds,
+		TurnRemainingMs:       snap.turnRemainingMs,
+		TurnPaused:            snap.turnPaused,
+		DecisionDeadline:      snap.decisionDeadline,
+		DecisionRemainingMs:   snap.decisionRemainingMs,
+		DecisionPaused:        snap.decisionPaused,
+		DecisionSeat:          snap.decisionSeat,
+		DecisionUsername:      snap.decisionUsername,
+		DisconnectedPlayers:   disconnected,
+		Me:                    m.playerState(a, revealSpectatorHands),
+		Opponent:              m.playerState(b, revealSpectatorHands),
+	}
 	if m.TeamDuel {
-		state.Teammate = m.playerStatePointer(m.Teams[0].Players[1])
-		state.OtherOpponent = m.playerStatePointer(m.Teams[1].Players[1])
+		state.Teammate = m.playerStatePointer(m.Teams[0].Players[1], revealSpectatorHands)
+		state.OtherOpponent = m.playerStatePointer(m.Teams[1].Players[1], revealSpectatorHands)
 	}
 	for _, spectator := range m.spectators.Iter() {
 		if spectator.Socket != nil {
@@ -1128,11 +1246,11 @@ func (m *Match) BroadcastState() {
 	}
 }
 
-func (m *Match) playerStatePointer(p *PlayerReference) *server.PlayerState {
+func (m *Match) playerStatePointer(p *PlayerReference, revealHand bool) *server.PlayerState {
 	if p == nil {
 		return nil
 	}
-	state := m.playerState(p, false)
+	state := m.playerState(p, revealHand)
 	return &state
 }
 
@@ -1256,6 +1374,10 @@ func (m *Match) HandleFx(ctx *Context) {
 		}
 		after()
 	}
+	// GetPowerEvent is a pure read-only power calculation query.
+	if _, isGetPower := ctx.Event.(*GetPowerEvent); isGetPower {
+		return
+	}
 	// The player who decks out is eliminated (ending the match in 1v1 or when
 	// both 2v2 teammates are out). Do not check during setup or after ending.
 	for _, p := range ordered {
@@ -1279,6 +1401,26 @@ func (m *Match) HandleFx(ctx *Context) {
 	}
 }
 
+func (m *Match) enrichBattlezoneCardStates(src []*Card, states []server.CardState) {
+	for i, card := range src {
+		if i >= len(states) || card == nil || card.Zone != BATTLEZONE {
+			continue
+		}
+		if card.HasCondition(cnd.Creature) || card.Power > 0 || len(card.Family) > 0 {
+			states[i].HasPower = true
+			states[i].BasePower = card.Power
+			states[i].CurrentPower = m.GetPower(card, false)
+			states[i].AttackingPower = m.GetPower(card, true)
+		}
+	}
+}
+
+func (m *Match) openPrompt(player *Player, msg interface{}) {
+	promptID := player.openAction(msg)
+	m.sendToPlayer(player, msg)
+	m.beginDecision(player, promptID)
+}
+
 // NewAction prompts the user to make a selection of the specified []Cards
 func (m *Match) NewAction(player *Player, cards []*Card, minSelections int, maxSelections int, text string, cancellable bool) {
 	m.NewActionFullList(player, cards, minSelections, maxSelections, text, cancellable, nil)
@@ -1289,19 +1431,22 @@ func (m *Match) NewActionFullList(player *Player, cards []*Card, minSelections i
 		return
 	}
 
+	selectableStates := denormalizeCards(cards, false)
+	m.enrichBattlezoneCardStates(cards, selectableStates)
+	unselectableStates := denormalizeCards(unselectableCards, false)
+	m.enrichBattlezoneCardStates(unselectableCards, unselectableStates)
+
 	msg := &server.ActionMessage{
 		Header:            "action",
-		Cards:             denormalizeCards(cards, false),
+		Cards:             selectableStates,
 		Text:              text,
 		MinSelections:     minSelections,
 		MaxSelections:     maxSelections,
 		Cancellable:       cancellable,
-		UnselectableCards: denormalizeCards(unselectableCards, false),
+		UnselectableCards: unselectableStates,
 	}
 
-	player.openAction(msg)
-
-	m.sendToPlayer(player, msg)
+	m.openPrompt(player, msg)
 
 }
 
@@ -1320,9 +1465,7 @@ func (m *Match) NewBacksideAction(player *Player, cards []*Card, minSelections i
 		Cancellable:   cancellable,
 	}
 
-	player.openAction(msg)
-
-	m.sendToPlayer(player, msg)
+	m.openPrompt(player, msg)
 
 }
 
@@ -1343,8 +1486,12 @@ func (m *Match) newMultipartActionBase(player *Player, cards map[string][]*Card,
 
 	cardMap := make(map[string][]server.CardState)
 
-	for key, cards := range cards {
-		cardMap[key] = denormalizeCards(cards, backsideOnly)
+	for key, list := range cards {
+		states := denormalizeCards(list, backsideOnly)
+		if !backsideOnly {
+			m.enrichBattlezoneCardStates(list, states)
+		}
+		cardMap[key] = states
 	}
 
 	msg := &server.MultipartActionMessage{
@@ -1356,9 +1503,7 @@ func (m *Match) newMultipartActionBase(player *Player, cards map[string][]*Card,
 		Cancellable:   cancellable,
 	}
 
-	player.openAction(msg)
-
-	m.sendToPlayer(player, msg)
+	m.openPrompt(player, msg)
 
 }
 
@@ -1376,9 +1521,7 @@ func (m *Match) NewCountAction(player *Player, text string, minSelections int, m
 		MaxSelections: maxSelections,
 	}
 
-	player.openAction(msg)
-
-	m.sendToPlayer(player, msg)
+	m.openPrompt(player, msg)
 
 }
 
@@ -1394,9 +1537,7 @@ func (m *Match) NewQuestionAction(player *Player, text string) {
 		Text:       text,
 	}
 
-	player.openAction(msg)
-
-	m.sendToPlayer(player, msg)
+	m.openPrompt(player, msg)
 
 }
 
@@ -1412,9 +1553,7 @@ func (m *Match) NewOrderAction(player *Player, cards []*Card, text string) {
 		Text:       text,
 	}
 
-	player.openAction(msg)
-
-	m.sendToPlayer(player, msg)
+	m.openPrompt(player, msg)
 
 }
 
@@ -1431,9 +1570,7 @@ func (m *Match) NewMultipleChoiceQuestionAction(player *Player, text string, cho
 		Choices:    choices,
 	}
 
-	player.openAction(msg)
-
-	m.sendToPlayer(player, msg)
+	m.openPrompt(player, msg)
 
 }
 
@@ -1451,9 +1588,7 @@ func (m *Match) NewMultipleChoiceSearchableAction(player *Player, text string, c
 		Choices:    choices,
 	}
 
-	player.openAction(msg)
-
-	m.sendToPlayer(player, msg)
+	m.openPrompt(player, msg)
 
 }
 
@@ -1463,10 +1598,12 @@ func (m *Match) CloseAction(p *Player) {
 	m.sendToPlayer(p, server.Message{
 		Header: "close_action",
 	})
+	m.endDecision(p)
 }
 
 // Wait sends a waiting popup with a message to the specified player
 func (m *Match) Wait(p *Player, message string) {
+	p.setWait(message)
 	m.sendToPlayer(p, server.WaitMessage{
 		Header:  "wait",
 		Message: message,
@@ -1475,6 +1612,7 @@ func (m *Match) Wait(p *Player, message string) {
 
 // EndWait closes the waiting popup for the specified player
 func (m *Match) EndWait(p *Player) {
+	p.setWait("")
 	m.sendToPlayer(p, server.Message{
 		Header: "end_wait",
 	})
@@ -1502,9 +1640,7 @@ func (m *Match) ShowCardsNonDismissible(p *Player, message string, cards []strin
 		Cards:   cards,
 	}
 
-	p.openAction(msg)
-
-	m.sendToPlayer(p, msg)
+	m.openPrompt(p, msg)
 
 	defer m.CloseAction(p)
 
@@ -1932,8 +2068,11 @@ func (m *Match) Parse(s *server.Socket, data []byte) {
 
 	case "chat":
 		m.eventloop.schedule(func() {
-
-			// Allow other sockets than player1 and player2 to chat?
+			p, isPlayer := m.PlayerForSocket(s)
+			_, isSpectator := m.spectators.Find(s.User.UID)
+			if isPlayer != nil && !isSpectator {
+				return
+			}
 
 			var msg struct {
 				Message string `json:"message"`
@@ -1943,19 +2082,29 @@ func (m *Match) Parse(s *server.Socket, data []byte) {
 				return
 			}
 
-			if m.turnGeneration.Load() > 0 || !m.arenaRules {
+			if isPlayer == nil && (m.turnGeneration.Load() > 0 || !m.arenaRules) {
 				m.handleAdminMessages(msg.Message, s.User)
+			}
+
+			avatar := s.User.Avatar
+			if p != nil && p.Avatar != "" {
+				avatar = p.Avatar
+			}
+			sender := s.User.Username
+			if isSpectator && isPlayer != nil {
+				sender = sender + " [Spectator]"
 			}
 
 			if s.User.Chatblocked {
 				s.Send(&server.ChatMessage{
 					Header:  "chat",
 					Message: msg.Message,
-					Sender:  s.User.Username,
+					Sender:  sender,
+					Avatar:  avatar,
 					Color:   "#ccc",
 				})
 			} else {
-				m.ColorChat(s.User.Username, msg.Message, s.User.Color)
+				m.ColorChatWithAvatar(sender, avatar, msg.Message, s.User.Color)
 			}
 		}, ParallelEvent)
 
@@ -2186,6 +2335,145 @@ func (m *Match) OnSocketClose(s *server.Socket) {
 	m.onSocketClose(s)
 }
 
+func (m *Match) hasDisconnectedPlayersLocked() bool {
+	for _, p := range m.allPlayers() {
+		if p.Disconnected && (p.Player == nil || !p.Player.IsEliminated()) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Match) disconnectedPlayersLocked(now int64) []server.DisconnectedPlayerState {
+	var list []server.DisconnectedPlayerState
+	for _, p := range m.allPlayers() {
+		if !p.Disconnected || (p.Player != nil && p.Player.IsEliminated()) {
+			continue
+		}
+		var seat byte
+		if p.Player != nil {
+			seat = p.Player.Turn
+		}
+		rem := p.GraceDeadline - now
+		if rem < 0 {
+			rem = 0
+		}
+		list = append(list, server.DisconnectedPlayerState{
+			Seat:          seat,
+			Username:      p.Username,
+			Avatar:        p.Avatar,
+			GraceDeadline: p.GraceDeadline,
+			RemainingMs:   rem,
+		})
+	}
+	return list
+}
+
+func (m *Match) handleGraceExpired(p *PlayerReference) {
+	if m == nil || p == nil || m.IsEnding() {
+		return
+	}
+	m.joinMu.Lock()
+	if m.IsEnding() || !p.Disconnected || p.Socket != nil {
+		m.joinMu.Unlock()
+		return
+	}
+	now := time.Now().UnixMilli()
+	if p.GraceDeadline > now {
+		m.joinMu.Unlock()
+		return
+	}
+	p.Disconnected = false
+	p.GraceRemainingMs = 0
+	p.GraceDeadline = 0
+	p.graceTimer = nil
+
+	connectedActive := 0
+	pendingOtherGrace := 0
+	for _, other := range m.allPlayers() {
+		if other == p || (other.Player != nil && other.Player.IsEliminated()) {
+			continue
+		}
+		if other.Socket != nil {
+			connectedActive++
+		} else if other.Disconnected && other.GraceDeadline > now {
+			pendingOtherGrace++
+		}
+	}
+
+	if connectedActive == 0 {
+		if pendingOtherGrace == 0 {
+			m.joinMu.Unlock()
+			m.Chat("Server", "All players disconnected — match ended with no winner.")
+			m.endMatch(nil, "All players disconnected — match ended with no winner.", true)
+			return
+		}
+		// Another player still has remaining grace time; mark this player
+		// eliminated without awarding victory until someone actually reconnects.
+		if p.Player != nil {
+			m.eliminateState(p.Player)
+		}
+		m.resumeTimersAfterDisconnectLocked()
+		m.joinMu.Unlock()
+		return
+	}
+
+	if !m.TeamDuel {
+		opp := m.PairedOpponent(p.Player)
+		m.joinMu.Unlock()
+		m.Chat("Server", fmt.Sprintf("%s failed to reconnect and forfeited.", p.Username))
+		if opp != nil {
+			m.endMatch(opp, fmt.Sprintf("%s won because %s failed to reconnect.", opp.Username(), p.Username), true)
+		} else {
+			m.endMatch(nil, fmt.Sprintf("%s forfeited by disconnect.", p.Username), true)
+		}
+		return
+	}
+
+	already, teamEliminated, winnerTeam := m.eliminateState(p.Player)
+	if already || m.IsEnding() {
+		m.resumeTimersAfterDisconnectLocked()
+		m.joinMu.Unlock()
+		return
+	}
+
+	knockedOutMsg := fmt.Sprintf("%s failed to reconnect and was eliminated!", p.Username)
+	m.EmitBattleEvent(server.BattleEventMessage{
+		Kind:   "player_defeated",
+		Player: p.Username,
+		Seat:   m.getPlayerMatchId(p.Player),
+		Reason: knockedOutMsg,
+	})
+	if teamEliminated {
+		winner := m.activeTeamPlayer(winnerTeam)
+		winMsg := "Game over by disconnect forfeit."
+		if winner != nil {
+			winMsg = fmt.Sprintf("%s's team won because opponents failed to reconnect.", winner.Username())
+		}
+		m.joinMu.Unlock()
+		m.Chat("Server", knockedOutMsg)
+		m.endMatch(winner, winMsg, true)
+		return
+	}
+
+	m.resumeTimersAfterDisconnectLocked()
+	m.broadcastTimerSyncLocked()
+	isCurrentTurn := p.Player != nil && m.Turn == p.Player.Turn
+	m.joinMu.Unlock()
+
+	m.Chat("Server", knockedOutMsg)
+	m.eventloop.schedule(func() {
+		if m.IsEnding() {
+			return
+		}
+		if isCurrentTurn {
+			m.BeginNewTurn()
+		} else {
+			m.BroadcastState()
+		}
+	}, SequentialEvent)
+}
+
 func (m *Match) onSocketClose(s *server.Socket) {
 	if m.IsClosed() || s == nil {
 		return
@@ -2202,24 +2490,62 @@ func (m *Match) onSocketClose(s *server.Socket) {
 		return
 	} // A stale socket closed after a successful reconnect.
 	p.Socket = nil
-	m.Chat("Server", p.Username+" disconnected")
-	if p.Player == nil || !p.Player.IsEliminated() {
+	if p.Player != nil && p.Player.IsEliminated() {
+		m.Chat("Server", p.Username+" disconnected")
+		return
+	}
+	if !m.arenaRules || !m.Started {
+		m.Chat("Server", p.Username+" disconnected")
 		for _, other := range m.allPlayers() {
 			if other != p && other.Socket != nil {
 				other.Socket.Send(server.Message{Header: "opponent_disconnected"})
 			}
 		}
-	}
-	if !m.Started {
-		return
-	}
-	for _, other := range m.allPlayers() {
-		if other.Socket != nil {
+		if !m.Started {
 			return
 		}
+		for _, other := range m.allPlayers() {
+			if other.Socket != nil {
+				return
+			}
+		}
+		// When everyone has left in non-arena mode, dispose immediately.
+		m.Dispose()
+		return
 	}
-	// When everyone has left, no one can supply the actions needed to finish.
-	m.Dispose()
+
+	now := time.Now().UnixMilli()
+	if p.GraceRemainingMs <= 0 {
+		// Grace bank exhausted by repeated disconnections; forfeit immediately unless everyone is offline.
+		p.Disconnected = true
+		p.DisconnectedAt = now
+		p.GraceDeadline = now
+		go m.handleGraceExpired(p)
+		return
+	}
+
+	p.Disconnected = true
+	p.DisconnectedAt = now
+	p.GraceDeadline = now + p.GraceRemainingMs
+	if p.graceTimer != nil {
+		p.graceTimer.Stop()
+	}
+	graceDur := time.Duration(p.GraceRemainingMs) * time.Millisecond
+	p.graceTimer = time.AfterFunc(graceDur, func() { m.handleGraceExpired(p) })
+
+	m.pauseTimersForDisconnectLocked()
+	m.Chat("Server", fmt.Sprintf("%s disconnected — %ds to reconnect", p.Username, (p.GraceRemainingMs+999)/1000))
+
+	if m.opening != nil {
+		m.broadcastOpeningLocked()
+	} else {
+		m.broadcastTimerSyncLocked()
+	}
+	for _, other := range m.allPlayers() {
+		if other != p && other.Socket != nil {
+			other.Socket.Send(server.Message{Header: "opponent_disconnected"})
+		}
+	}
 }
 
 // joinSocket authenticates one of the four fixed seats, or admits a spectator.
@@ -2246,14 +2572,41 @@ func (m *Match) joinSocket(s *server.Socket) {
 			old := ref.Socket
 			ref.Socket = s
 			ref.LastPong = time.Now().Unix()
+			if seat.Avatar != "" {
+				ref.Avatar = seat.Avatar
+			}
 			if old != nil && old != s {
 				// Socket.Close invokes OnSocketClose; defer it to another
 				// goroutine rather than reentering joinMu here.
 				go old.Close()
 			}
+			wasDisconnected := ref.Disconnected
+			if wasDisconnected {
+				now := time.Now().UnixMilli()
+				if ref.graceTimer != nil {
+					ref.graceTimer.Stop()
+					ref.graceTimer = nil
+				}
+				spent := now - ref.DisconnectedAt
+				if spent < 2000 {
+					spent = 2000
+				}
+				ref.GraceRemainingMs = max(int64(0), ref.GraceRemainingMs-spent)
+				ref.Disconnected = false
+				ref.DisconnectedAt = 0
+				ref.GraceDeadline = 0
+				m.resumeTimersAfterDisconnectLocked()
+			}
+
+			m.sendChatHistory(s)
 			if m.opening != nil {
-				s.Send(m.openingViewLocked(ref.Player.Turn))
-				m.Broadcast(server.Message{Header: "opponent_reconnected"})
+				m.broadcastOpeningLocked()
+				if !m.hasDisconnectedPlayersLocked() {
+					m.Broadcast(server.Message{Header: "opponent_reconnected"})
+				}
+				if wasDisconnected {
+					m.Chat("Server", ref.Username+" reconnected")
+				}
 				return
 			}
 			if m.arenaRules && m.turnGeneration.Load() == 0 {
@@ -2262,11 +2615,16 @@ func (m *Match) joinSocket(s *server.Socket) {
 			m.BroadcastState()
 			if pending := ref.Player.pendingAction(); pending != nil {
 				s.Send(pending)
+			} else if waitMsg := ref.Player.getWait(); waitMsg != "" {
+				s.Send(server.WaitMessage{Header: "wait", Message: waitMsg})
 			}
-			if !ref.Player.IsEliminated() {
+			if !m.hasDisconnectedPlayersLocked() {
 				m.Broadcast(server.Message{Header: "opponent_reconnected"})
 			}
-			m.Chat("Server", ref.Username+" reconnected")
+			m.broadcastTimerSyncLocked()
+			if wasDisconnected || !ref.Player.IsEliminated() {
+				m.Chat("Server", ref.Username+" reconnected")
+			}
 			return
 		}
 		if m.Started {
@@ -2278,6 +2636,9 @@ func (m *Match) joinSocket(s *server.Socket) {
 		}
 		player := NewPlayer(m, turn)
 		ref = NewPlayerReference(player, s)
+		if seat.Avatar != "" {
+			ref.Avatar = seat.Avatar
+		}
 		ref.DeckStr = strings.Join(seat.Deck, ",")
 		player.CreateDeck(seat.Deck)
 		player.Ready = true
@@ -2315,7 +2676,7 @@ func (m *Match) joinSocket(s *server.Socket) {
 	// The first BroadcastState after Start will populate their board.
 	if !m.Started {
 		m.spectators.Add(s.User.UID, &Spectator{UID: s.User.UID,
-			Username: s.User.Username, Color: s.User.Color, Socket: s, LastPong: time.Now().Unix()})
+			Username: s.User.Username, Avatar: s.User.Avatar, Color: s.User.Color, Socket: s, LastPong: time.Now().Unix()})
 		waitMsg := "Waiting for both duelists to connect..."
 		if m.TeamDuel {
 			waitMsg = "Waiting for the four duelists to connect..."
@@ -2327,7 +2688,8 @@ func (m *Match) joinSocket(s *server.Socket) {
 		go previous.Socket.Close()
 	}
 	m.spectators.Add(s.User.UID, &Spectator{UID: s.User.UID, Username: s.User.Username,
-		Color: s.User.Color, Socket: s, LastPong: time.Now().Unix()})
+		Avatar: s.User.Avatar, Color: s.User.Color, Socket: s, LastPong: time.Now().Unix()})
+	m.sendChatHistory(s)
 	m.Chat("Server", s.User.Username+" started spectating")
 	if m.opening != nil {
 		s.Send(m.openingViewLocked(0))
@@ -2341,6 +2703,11 @@ func (m *Match) joinSocket(s *server.Socket) {
 
 func (p *PlayerReference) Dispose() {
 	defer internal.Recover()
+
+	if p.graceTimer != nil {
+		p.graceTimer.Stop()
+		p.graceTimer = nil
+	}
 
 	if p.Player != nil {
 		p.Player.Dispose()

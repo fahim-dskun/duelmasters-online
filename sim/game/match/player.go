@@ -28,18 +28,25 @@ const (
 
 // PlayerReference ties a player to a websocket connection
 type PlayerReference struct {
-	UID      string
-	Username string
-	DeckStr  string
-	Color    string
-	Player   *Player
-	Socket   *server.Socket
-	LastPong int64
+	UID              string
+	Username         string
+	Avatar           string
+	DeckStr          string
+	Color            string
+	Player           *Player
+	Socket           *server.Socket
+	LastPong         int64
+	Disconnected     bool
+	GraceRemainingMs int64
+	DisconnectedAt   int64
+	GraceDeadline    int64
+	graceTimer       *time.Timer
 }
 
 type Spectator struct {
 	UID      string
 	Username string
+	Avatar   string
 	Color    string
 	Socket   *server.Socket
 	LastPong int64
@@ -64,12 +71,14 @@ type PlayerActionState struct {
 func NewPlayerReference(p *Player, s *server.Socket) *PlayerReference {
 
 	pr := &PlayerReference{
-		UID:      s.User.UID,
-		Username: s.User.Username,
-		Color:    s.User.Color,
-		Player:   p,
-		Socket:   s,
-		LastPong: time.Now().Unix(),
+		UID:              s.User.UID,
+		Username:         s.User.Username,
+		Avatar:           s.User.Avatar,
+		Color:            s.User.Color,
+		Player:           p,
+		Socket:           s,
+		LastPong:         time.Now().Unix(),
+		GraceRemainingMs: reconnectGraceDuration.Milliseconds(),
 	}
 
 	return pr
@@ -96,6 +105,7 @@ type Player struct {
 	promptID     uint64
 	actionClosed bool
 	ActionState  PlayerActionState
+	pendingWait  string
 	Action       chan PlayerAction
 	disposeOnce  sync.Once
 	eliminated   atomic.Bool
@@ -771,19 +781,39 @@ func (p *Player) Denormalized() *server.PlayerState {
 
 	p.mutex.Lock()
 
+	shieldMap := make(map[string]int, len(p.ShieldMap))
+	for k, v := range p.ShieldMap {
+		shieldMap[k] = v
+	}
+	battlezoneSnapshot := append([]*Card(nil), p.battlezone...)
+
 	state := &server.PlayerState{
 		Eliminated: p.IsEliminated(),
 		Deck:       len(p.deck),
 		HandCount:  len(p.hand),
 		Hand:       denormalizeCards(p.hand, false),
 		Shieldzone: denormalizeShields(p.shieldzone),
-		ShieldMap:  p.ShieldMap,
+		ShieldMap:  shieldMap,
 		Manazone:   denormalizeCards(p.manazone, false),
 		Graveyard:  denormalizeCards(p.graveyard, false),
-		Battlezone: denormalizeCards(p.battlezone, false),
+		Battlezone: denormalizeCards(battlezoneSnapshot, false),
 	}
 
 	p.mutex.Unlock()
+
+	if p.match != nil && len(battlezoneSnapshot) > 0 {
+		for i, card := range battlezoneSnapshot {
+			if i >= len(state.Battlezone) || card == nil {
+				continue
+			}
+			if card.HasCondition(cnd.Creature) || card.Power > 0 || len(card.Family) > 0 {
+				state.Battlezone[i].HasPower = true
+				state.Battlezone[i].BasePower = card.Power
+				state.Battlezone[i].CurrentPower = p.match.GetPower(card, false)
+				state.Battlezone[i].AttackingPower = p.match.GetPower(card, true)
+			}
+		}
+	}
 
 	return state
 
@@ -945,21 +975,92 @@ func (p *Player) NextAction() PlayerAction {
 
 	var action PlayerAction
 	var ok bool
-	if deadline := p.match.turnDeadline.Load(); deadline > 0 {
-		remaining := time.Until(time.UnixMilli(deadline))
-		if remaining > 0 {
+	if p.match != nil && p.match.arenaRules {
+		for {
+			if p.match.IsClosed() {
+				panic(matchDisposed{})
+			}
+			if p.IsEliminated() {
+				panic(playerEliminated{})
+			}
+
+			p.match.clockMu.Lock()
+			paused := p.match.decisionPaused
+			deadline := p.match.decisionDeadline
+			active := p.match.decisionActive && p.match.decisionPlayer == p
+			p.match.clockMu.Unlock()
+
+			if !active {
+				select {
+				case action, ok = <-p.Action:
+					break
+				case <-p.match.eventloop.exit:
+					panic(matchDisposed{})
+				}
+				break
+			}
+
+			if paused || deadline <= 0 {
+				select {
+				case action, ok = <-p.Action:
+				case <-p.match.decisionWake:
+					continue
+				case <-p.match.eventloop.exit:
+					panic(matchDisposed{})
+				}
+				break
+			}
+
+			remaining := time.Until(time.UnixMilli(deadline))
+			if remaining <= 0 {
+				action, ok = timeoutAction(p.pendingAction()), true
+				break
+			}
 			timer := time.NewTimer(remaining)
+			woke := false
 			select {
 			case action, ok = <-p.Action:
 			case <-timer.C:
-				action, ok = timeoutAction(p.pendingAction()), true
+				p.match.clockMu.Lock()
+				stillPaused := p.match.decisionPaused
+				curDeadline := p.match.decisionDeadline
+				p.match.clockMu.Unlock()
+				if stillPaused || (curDeadline > 0 && time.Now().UnixMilli() < curDeadline) {
+					woke = true
+				} else {
+					action, ok = timeoutAction(p.pendingAction()), true
+				}
+			case <-p.match.decisionWake:
+				woke = true
+			case <-p.match.eventloop.exit:
+				timer.Stop()
+				panic(matchDisposed{})
 			}
 			timer.Stop()
-		} else {
-			action, ok = timeoutAction(p.pendingAction()), true
+			if woke {
+				continue
+			}
+			break
 		}
-		if p.match.turnExpired() && ok {
-			action = timeoutAction(p.pendingAction())
+	} else if p.match != nil {
+		if deadline := p.match.turnDeadline.Load(); deadline > 0 {
+			remaining := time.Until(time.UnixMilli(deadline))
+			if remaining > 0 {
+				timer := time.NewTimer(remaining)
+				select {
+				case action, ok = <-p.Action:
+				case <-timer.C:
+					action, ok = timeoutAction(p.pendingAction()), true
+				}
+				timer.Stop()
+			} else {
+				action, ok = timeoutAction(p.pendingAction()), true
+			}
+			if p.match.turnExpired() && ok {
+				action = timeoutAction(p.pendingAction())
+			}
+		} else {
+			action, ok = <-p.Action
 		}
 	} else {
 		action, ok = <-p.Action
@@ -988,11 +1089,11 @@ func (p *Player) Dispose() {
 
 // Open/close/submit are serialized per seat. No socket goroutine may queue an
 // answer for a player without an open prompt, or block on an unread answer.
-func (p *Player) openAction(data interface{}) {
+func (p *Player) openAction(data interface{}) uint64 {
 	p.actionMu.Lock()
 	defer p.actionMu.Unlock()
 	if p.actionClosed || p.IsEliminated() {
-		return
+		return 0
 	}
 	select {
 	case <-p.Action:
@@ -1008,6 +1109,19 @@ func (p *Player) openAction(data interface{}) {
 		msg.PromptID = p.promptID
 	}
 	p.ActionState = PlayerActionState{resolved: false, data: data}
+	return p.promptID
+}
+
+func (p *Player) setWait(message string) {
+	p.actionMu.Lock()
+	p.pendingWait = message
+	p.actionMu.Unlock()
+}
+
+func (p *Player) getWait() string {
+	p.actionMu.Lock()
+	defer p.actionMu.Unlock()
+	return p.pendingWait
 }
 
 func (p *Player) closeAction() {

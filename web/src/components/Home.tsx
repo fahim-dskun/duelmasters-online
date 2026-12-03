@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  AvatarBadge,
   getBattleAudio,
   isBattleAudioMuted,
   playUiClickSound,
@@ -8,13 +9,24 @@ import {
 import duelMastersLogo from "../../../images/DuelMasters_Logo.png";
 import { api, errorMessage } from "../api";
 import {
+  loadAvatar,
   loadNickname,
   loadPrimaryDeck,
+  saveAvatar,
   saveNickname,
   saveSession,
 } from "../storage";
-import type { Health, LastResult, PublicRoomSummary, RoomMode } from "../types";
+import {
+  formatTurnTimerShort,
+  TURN_TIMER_OPTIONS,
+  type Health,
+  type LastResult,
+  type PublicRoomSummary,
+  type RoomMode,
+  type TurnTimerPreset,
+} from "../types";
 import { Footer } from "./Footer";
+import { SettingsModal } from "./SettingsModal";
 
 interface HomeProps {
   onOpenRoom: (roomId: string) => void;
@@ -38,8 +50,12 @@ const AMBIENT_MOTES = [
 
 export function Home({ onOpenRoom }: HomeProps) {
   const [nickname, setNickname] = useState(() => loadNickname());
+  const [avatar, setAvatar] = useState(() => loadAvatar());
   const [mode, setMode] = useState<RoomMode>("1v1");
-  const [isPublic, setIsPublic] = useState(false);
+  const [isPublic, setIsPublic] = useState(true);
+  const [turnTimer, setTurnTimer] = useState<TurnTimerPreset>("default");
+  const [allowSpectators, setAllowSpectators] = useState(true);
+  const [spectatorRevealHands, setSpectatorRevealHands] = useState(true);
   const [joinCode, setJoinCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +64,7 @@ export function Home({ onOpenRoom }: HomeProps) {
   const [roomsStatus, setRoomsStatus] = useState<"loading" | "ready" | "error">("loading");
   const [refreshKey, setRefreshKey] = useState(0);
   const [muted, setMuted] = useState(() => isBattleAudioMuted());
+  const [showSettings, setShowSettings] = useState(false);
   const nameEntered = Boolean(nickname.trim()) && !["server", "spectator"].includes(nickname.trim().toLowerCase());
   const [healthError, setHealthError] = useState(false);
   const [lastResult] = useState<LastResult | null>(() => {
@@ -152,9 +169,19 @@ export function Home({ onOpenRoom }: HomeProps) {
     setError(null);
     try {
       const deck = loadPrimaryDeck();
-      const response = await api.createRoom(name, deck?.cards, mode, isPublic);
+      const response = await api.createRoom({
+        username: name,
+        avatar,
+        deck: deck?.cards,
+        mode,
+        public: isPublic,
+        turnTimer,
+        allowSpectators,
+        spectatorRevealHands: allowSpectators ? spectatorRevealHands : false,
+      });
       audio.play("room_create");
       saveNickname(name);
+      saveAvatar(avatar);
       saveSession({ roomId: response.room.id, token: response.token });
       onOpenRoom(response.room.id);
     } catch (err) {
@@ -236,7 +263,7 @@ export function Home({ onOpenRoom }: HomeProps) {
       </div>
 
       <div className="relative z-10 mx-auto flex w-full max-w-[1040px] flex-1 flex-col">
-        <div className="mb-1 flex justify-end">
+        <div className="mb-1 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={toggleSound}
@@ -257,6 +284,20 @@ export function Home({ onOpenRoom }: HomeProps) {
               )}
             </svg>
             <span>{muted ? "Muted" : "Sound"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playUiClickSound();
+              setShowSettings(true);
+            }}
+            aria-label="Open player settings"
+            title="Player settings (Profile, Avatar, Decks, Sound)"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#24364d] bg-[#0b1322]/80 px-2.5 py-1.5 text-xs font-medium text-[#cbd5e1] transition hover:border-[#38d5ff]/50 hover:text-[#f0f4ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38d5ff]"
+          >
+            <AvatarBadge avatarId={avatar} username={nickname || "Duelist"} size={18} />
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86.99 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Settings</span>
           </button>
         </div>
 
@@ -415,8 +456,8 @@ export function Home({ onOpenRoom }: HomeProps) {
               </legend>
               <div className="mt-1.5 grid grid-cols-2 gap-2.5">
                 {([
-                  [false, "visibility-private", "Private", "Unlisted · Link or code only"],
                   [true, "visibility-public", "Public", "Listed · Visible in lobby"],
+                  [false, "visibility-private", "Private", "Unlisted · Link or code only"],
                 ] as const).map(([value, inputId, label, subtitle]) => {
                   const active = isPublic === value;
                   return (
@@ -464,29 +505,101 @@ export function Home({ onOpenRoom }: HomeProps) {
               </div>
             </fieldset>
 
+            <div className="mt-4">
+              <div className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">
+                Turn Timer
+              </div>
+              <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {TURN_TIMER_OPTIONS.map((opt) => {
+                  const active = turnTimer === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        playUiClickSound();
+                        setTurnTimer(opt.id);
+                      }}
+                      aria-pressed={active}
+                      className={`dm-home-mode-btn cursor-pointer border px-2.5 py-2 text-left ${
+                        active
+                          ? "border-[#00b8f0] bg-[#00b8f0]/14 text-[#f0f4ff] shadow-[inset_0_1px_0_rgba(56,213,255,0.28)]"
+                          : "border-[#24364d] bg-[#060910]/70 text-[#94a3b8] hover:border-[#38d5ff]/40 hover:text-[#f0f4ff]"
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{opt.label}</div>
+                      <div className="text-[10px] opacity-80">{opt.durationLabel}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-[#cbd5e1]">
+              <label className="inline-flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={allowSpectators}
+                  onChange={(e) => {
+                    playUiClickSound();
+                    setAllowSpectators(e.target.checked);
+                  }}
+                  className="accent-[#38d5ff]"
+                />
+                <span>Allow spectators</span>
+              </label>
+              {allowSpectators && (
+                <label className="inline-flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={spectatorRevealHands}
+                    onChange={(e) => {
+                      playUiClickSound();
+                      setSpectatorRevealHands(e.target.checked);
+                    }}
+                    className="accent-[#38d5ff]"
+                  />
+                  <span>Spectators see hands</span>
+                </label>
+              )}
+            </div>
+
             <label
               className="mt-4 block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]"
               htmlFor="nickname"
             >
               Player Name
             </label>
-            <input
-              id="nickname"
-              value={nickname}
-              onChange={(event) => {
-                const value = event.target.value;
-                setNickname(value);
-                saveNickname(value.trim());
-                if (!value.trim() || ["server", "spectator"].includes(value.trim().toLowerCase())) {
-                  setPublicRooms([]);
-                  setRoomsStatus("loading");
-                }
-              }}
-              maxLength={24}
-              placeholder="e.g. Shobu"
-              autoComplete="nickname"
-              className="dm-home-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
-            />
+            <div className="mt-1.5 flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  playUiClickSound();
+                  setShowSettings(true);
+                }}
+                title="Change avatar & profile settings"
+                className="shrink-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-[#38d5ff]"
+              >
+                <AvatarBadge avatarId={avatar} username={nickname || "Duelist"} size={38} ring />
+              </button>
+              <input
+                id="nickname"
+                value={nickname}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setNickname(value);
+                  saveNickname(value.trim());
+                  if (!value.trim() || ["server", "spectator"].includes(value.trim().toLowerCase())) {
+                    setPublicRooms([]);
+                    setRoomsStatus("loading");
+                  }
+                }}
+                maxLength={24}
+                placeholder="e.g. Shobu"
+                autoComplete="nickname"
+                className="dm-home-input min-w-0 flex-1 px-3.5 py-2.5 text-sm"
+              />
+            </div>
 
             <button
               type="button"
@@ -586,7 +699,16 @@ export function Home({ onOpenRoom }: HomeProps) {
                   <h3 className="dm-public-format">{format} <span>{format === "1v1" ? "Solo duel" : "Team battle"}</span></h3>
                   {rooms.length === 0 ? <p className="dm-public-empty">No open {format} rooms.</p> : <ul className="dm-public-list">
                     {rooms.map((room) => <li key={room.id} className="dm-public-room">
-                      <div className="dm-public-room-details"><strong>{room.name}</strong><span>{room.playerCount}/{room.maxPlayers} players · {room.maxPlayers - room.playerCount} open</span></div>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <AvatarBadge avatarId={room.hostAvatar} username={room.name} size={30} />
+                        <div className="dm-public-room-details">
+                          <strong>{room.name}</strong>
+                          <span>
+                            {room.playerCount}/{room.maxPlayers} players · {formatTurnTimerShort(room.turnTimer, room.turnDurationSeconds)}
+                            {room.allowSpectators ? ` · ${room.spectatorCount}/${room.maxSpectators} spec` : ""}
+                          </span>
+                        </div>
+                      </div>
                       <button type="button" className="dm-home-btn-secondary cursor-pointer px-3 py-1.5 text-xs font-semibold" onClick={() => openPublicRoom(room.id)} aria-label={`Open ${room.name}`}>Join</button>
                     </li>)}
                   </ul>}
@@ -696,6 +818,16 @@ export function Home({ onOpenRoom }: HomeProps) {
 
         <Footer statusText={statusNode} className="dm-home-enter dm-home-enter-delay-3 mt-6" />
       </div>
+
+      <SettingsModal
+        visible={showSettings}
+        onClose={() => setShowSettings(false)}
+        onApply={({ username: nextName, avatar: nextAvatar }) => {
+          setNickname(nextName);
+          setAvatar(nextAvatar);
+        }}
+        onSoundChange={setMuted}
+      />
     </main>
   );
 }

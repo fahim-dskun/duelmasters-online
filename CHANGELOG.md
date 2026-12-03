@@ -1,3 +1,18 @@
+# V2.8 — Timers, Pause/Grace, Persistent Rooms, Spectators, Dynamic Power & Avatars
+
+- Added Rock-Paper-Scissors opening match logging (2v2 team representatives, per-round choices after both lock, ties/rematches, timeout auto-picks, winner/starter) retained across the match and reconnects.
+- Changed default room visibility from Private to Public while keeping Private rooms unlisted via invite links.
+- Added customizable server-authoritative turn timer presets: Turbo (60s), Default (90s, default), Long (120s), and No Time Limit (Unlimited), visible in lobby/directory and adjustable by host between matches.
+- Added decision-based main turn timer pausing with a separate 20-second decision timer (enforced even in Unlimited rooms) and randomized valid fallback selection on mandatory timeouts.
+- Added 120-second cumulative per-player disconnect grace periods with timer pausing, avatar/countdown banners, 1v1 forfeit, 2v2 individual elimination, all-disconnected handling, and full reconnect replay.
+- Added authoritative dynamic creature power (`BasePower`, `CurrentPower`, `AttackingPower`) on battlezone cards and in `CardPreview` with buff/debuff/when-attacking indicators.
+- Added persistent rooms across matches with Return to Room Lobby flow, ready-state resets, and replay without recreating links.
+- Added lobby spectator slots, player-to-spectator and open-seat transitions, mutual swap requests, host spectator hand-visibility controls, multi-hand spectator view, and strict backend isolation for spectator sockets.
+- Upgraded `Action.tsx` card selection highlights, checkmarks, min/max confirmation enforcement, Clear button, and tactile rate-limited `card_select` / `card_deselect` / `card_preview` audio cues.
+- Added automatic 5-minute cleanup of idle unstarted public & private rooms with pre-close warnings and closure notices.
+- Added original SVG anime-inspired fantasy avatars (`dm.avatar.v1`) and a cross-view Settings modal (Home, Room, Duel) for profile, avatars, decks, and sound.
+- Updated package versions, health API (`"2.8"`), documentation, smoke fixtures, and Go + Node regression tests.
+
 # V2.5 — Opening ritual and timed turns
 
 - Added server-controlled rock-paper-scissors to both browser room modes, with private locked moves, ten-second fallback, tie replays and animated reveal.

@@ -10,7 +10,7 @@ parser.add_argument('--chromium',default=shutil.which('chromium'))
 args=parser.parse_args()
 base='http://127.0.0.1:18765'
 cards=[dict(uid=f'card-{i}',name=f'Card {i}',civilizations=['Fire'],manaRequirement=[],family=[],manaCost=1,set='Test',type='Creature',text='Fixture') for i in range(10)]
-rows=[dict(id='solo',name='Solo host room',mode='1v1',playerCount=1,maxPlayers=2,createdAt=1),dict(id='team',name='Team host room',mode='2v2',playerCount=1,maxPlayers=4,createdAt=2)]
+rows=[dict(id='solo',name='Solo host room',mode='1v1',turnTimer='default',turnDurationSeconds=90,hostAvatar='default',allowSpectators=True,spectatorCount=0,maxSpectators=8,playerCount=1,maxPlayers=2,createdAt=1),dict(id='team',name='Team host room',mode='2v2',turnTimer='default',turnDurationSeconds=90,hostAvatar='default',allowSpectators=True,spectatorCount=0,maxSpectators=8,playerCount=1,maxPlayers=4,createdAt=2)]
 requests=[]; room_deck=[]; created=[]; errors=[]
 
 def route_handler(route):
@@ -23,14 +23,14 @@ def route_handler(route):
         row=next((x for x in rows+created if x['id']==id),None)
         if row is None: return None
         seats=[dict(seat=i+1,team=i if row['mode']=='1v1' else i//2,occupied=i==0,ready=i==0 and own and len(room_deck)==40,isHost=i==0,isYou=i==0 and own,username='Alice' if own and i==0 else 'Host' if i==0 else '') for i in range(row['maxPlayers'])]
-        return dict(**row,public=True,started=False,seats=seats,yourSeat=1 if own else 0,isHost=own,yourDeck=room_deck if own else [])
+        return dict(**row,public=True,spectatorRevealHands=True,started=False,spectators=[],seats=seats,yourSeat=1 if own else 0,isHost=own,isReady=own and len(room_deck)==40,yourDeck=room_deck if own else [])
     if path.startswith('/api/'):
         requests.append((req.method,path,req.post_data_json if req.method in ('POST','PUT') else None))
         if path=='/api/health':send(dict(status='ok',cards=10,rooms=2,time=0));return
         if path=='/api/cards':send(cards);return
         if path=='/api/rooms' and req.method=='GET':send(rows);return
         if path=='/api/rooms' and req.method=='POST':
-            body=req.post_data_json; mode=body['mode']; created.append(dict(id='created',name='Alice room',mode=mode,playerCount=1,maxPlayers=2 if mode=='1v1' else 4,createdAt=3));room_deck=body.get('deck',[]);send(dict(room=view('created',True),token='fixture-token'),201);return
+            body=req.post_data_json; mode=body['mode']; created.append(dict(id='created',name='Alice room',mode=mode,turnTimer=body.get('turnTimer','default'),turnDurationSeconds=90,hostAvatar=body.get('avatar','default'),allowSpectators=True,spectatorCount=0,maxSpectators=8,playerCount=1,maxPlayers=2 if mode=='1v1' else 4,createdAt=3));room_deck=body.get('deck',[]);send(dict(room=view('created',True),token='fixture-token'),201);return
         if path=='/api/rooms/created/deck':room_deck=req.post_data_json['deck'];send(view('created',True));return
         if path.startswith('/api/rooms/'):
             id=path.split('/')[3]; result=view(id,id=='created');send(result or {'message':'Not found'},200 if result else 404);return
@@ -45,8 +45,8 @@ with sync_playwright() as pw:
         ctx=browser.new_context(viewport={'width':width,'height':height});ctx.route('**/*',route_handler)
         page=ctx.new_page();page.on('pageerror',lambda e: errors.append(str(e)));page.goto(base);page.locator('#nickname').wait_for()
         before=len([r for r in requests if r[:2]==('GET','/api/rooms')]);expect(page.get_by_text('Enter your player name above to browse public rooms.')).to_be_visible()
-        assert page.get_by_label('Private',exact=True).is_checked()
-        assert not page.get_by_label('Public',exact=True).is_checked()
+        assert page.get_by_label('Public',exact=True).is_checked()
+        assert not page.get_by_label('Private',exact=True).is_checked()
         assert len([r for r in requests if r[:2]==('GET','/api/rooms')])==before
         page.locator('#nickname').fill('Alice');expect(page.get_by_text('Solo host room')).to_be_visible();expect(page.get_by_text('Team host room')).to_be_visible()
         assert page.locator('.dm-public-group').count()==2

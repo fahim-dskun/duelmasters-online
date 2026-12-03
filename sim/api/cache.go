@@ -31,6 +31,7 @@ type CardInfo struct {
 	ManaRequirement []string `json:"manaRequirement"`
 	Family          []string `json:"family"`
 	ManaCost        int      `json:"manaCost"`
+	Power           string   `json:"power,omitempty"`
 	Set             string   `json:"set"`
 	Type            string   `json:"type"`
 	Text            string   `json:"text"`
@@ -73,8 +74,9 @@ func CreateCardCache() {
 				entry.Type = "Spell"
 			}
 
-			if _, ok := cardsFromJsonMap[card.Name]; ok {
-				entry.Text = cardsFromJsonMap[card.Name].Text
+			if entryData, ok := cardsFromJsonMap[card.Name]; ok {
+				entry.Text = entryData.Text
+				entry.Power = entryData.Power
 			} else if len(cardsFromJsonMap) > 0 {
 				// Only worth reporting per card when the catalog did load.
 				// readFromJson has already reported the file being missing, and

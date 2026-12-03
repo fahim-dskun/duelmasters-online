@@ -11,14 +11,18 @@ const revealDuration = 2500 * time.Millisecond
 // All opening state is owned by joinMu. Choices are never sent to opponents
 // until the round is locked. Seats are the existing match IDs (1..4).
 type openingState struct {
-	phase    string
-	round    int
-	deadline time.Time
-	reps     [2]byte
-	votes    [5]byte
-	picks    [2]string
-	winner   int
-	wake     chan struct{}
+	phase       string
+	round       int
+	deadline    time.Time
+	remainingMs int64
+	paused      bool
+	reps        [2]byte
+	repAuto     [2]bool
+	votes       [5]byte
+	picks       [2]string
+	autoPicked  [2]bool
+	winner      int
+	wake        chan struct{}
 }
 
 func openingTeam(seat byte, team bool) int {

@@ -1,6 +1,8 @@
 import type { Deck } from "./types";
 
 const NICKNAME_KEY = "dm.nickname.v1";
+const AVATAR_KEY = "dm.avatar.v1";
+const DEFAULT_AVATAR_ID = "default";
 const DECKS_KEY = "dm.decks.v1";
 const ACTIVE_DECK_KEY = "dm.activeDeck.v1";
 const SESSION_PREFIX = "dm.session.v1.";
@@ -41,6 +43,30 @@ export function saveNickname(name: string): void {
     localStorage.setItem(NICKNAME_KEY, name);
   } catch {
     // Private browsing or a full quota should not break the lobby.
+  }
+}
+
+function normalizeStoredAvatarId(raw: string | null): string {
+  const trimmed = (raw ?? "").trim();
+  if (/^[A-Za-z0-9_-]{1,32}$/.test(trimmed)) {
+    return trimmed;
+  }
+  return DEFAULT_AVATAR_ID;
+}
+
+export function loadAvatar(): string {
+  try {
+    return normalizeStoredAvatarId(localStorage.getItem(AVATAR_KEY));
+  } catch {
+    return DEFAULT_AVATAR_ID;
+  }
+}
+
+export function saveAvatar(avatarId: string): void {
+  try {
+    localStorage.setItem(AVATAR_KEY, normalizeStoredAvatarId(avatarId));
+  } catch {
+    // Ignore storage failures cleanly.
   }
 }
 

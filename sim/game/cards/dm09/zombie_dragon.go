@@ -38,7 +38,7 @@ func NecrodragonIzoristVhal(c *match.Card) {
 			// Skip those and keep the last known-good power until StartOfTurnStep,
 			// once conditions are rebuilt. See fx.SilentSkill for the same gotcha.
 			switch ctx2.Event.(type) {
-			case *match.BeginTurnStep, *match.UntapManaEvent, *match.UntapStep:
+			case *match.BeginTurnStep, *match.UntapManaEvent, *match.UntapStep, *match.GetPowerEvent:
 				return
 			}
 

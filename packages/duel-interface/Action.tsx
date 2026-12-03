@@ -4,6 +4,11 @@ import { Popup } from "./Popup";
 import { ActionType, CardState } from "./types";
 import { Button } from "./Button";
 import { CountInput } from "./CountInput";
+import {
+  playCardDeselectSound,
+  playCardPreviewSound,
+  playCardSelectSound,
+} from "./battleEffects";
 
 export interface ActionProps {
   title: string;
@@ -16,7 +21,7 @@ export interface ActionProps {
   }) => void;
   onClose: () => void;
   onDismiss?: () => void;
-  onCardRightClick?: (imageId: string, name?: string) => void;
+  onCardRightClick?: (imageId: string, name?: string, card?: CardState) => void;
 
   // Action details
   actionType?: ActionType;
@@ -65,6 +70,8 @@ export function Action({
     string | null
   >(cardsObject ? Object.keys(cardsObject)[0] : null);
   const [selectedCardIds, setSelectedCardIds] = useState(new Set<string>());
+  const selectedIdsRef = useRef<Set<string>>(selectedCardIds);
+  selectedIdsRef.current = selectedCardIds;
   const [count, setCount] = useState(minSelections);
   const [isBrushing, setIsBrushing] = useState(false);
   const [selectedSearchValue, setSelectedSearchValue] = useState("-1");
@@ -106,19 +113,34 @@ export function Action({
     if (brushedCardIdsRef.current.has(cardId)) return;
 
     brushedCardIdsRef.current.add(cardId);
+    const current = selectedIdsRef.current;
 
-    setSelectedCardIds((previous) => {
-      const next = new Set(previous);
+    if (current.has(cardId)) {
+      const next = new Set(current);
+      next.delete(cardId);
+      selectedIdsRef.current = next;
+      setSelectedCardIds(next);
+      playCardDeselectSound();
+    } else if (maxSelections === 1) {
+      const next = new Set([cardId]);
+      selectedIdsRef.current = next;
+      setSelectedCardIds(next);
+      playCardSelectSound();
+    } else if (current.size < maxSelections) {
+      const next = new Set(current);
+      next.add(cardId);
+      selectedIdsRef.current = next;
+      setSelectedCardIds(next);
+      playCardSelectSound();
+    }
+  };
 
-      // Always allow deselection
-      if (next.has(cardId)) {
-        next.delete(cardId);
-      } else if (next.size < maxSelections) {
-        next.add(cardId);
-      }
-
-      return next;
-    });
+  const clearSelection = () => {
+    if (selectedIdsRef.current.size === 0) return;
+    const empty = new Set<string>();
+    selectedIdsRef.current = empty;
+    setSelectedCardIds(empty);
+    playCardDeselectSound();
   };
 
   // One pointer stream for mouse, touch and pen. Binding mouse and touch
@@ -309,96 +331,118 @@ export function Action({
                 style={cardGridStyle}
               >
                 {cardsObject &&
-                  selectedCardsObjectCards.map((card) => (
-                    <div
-                      key={card.virtualId}
-                      className="relative w-full"
-                      data-card-id={card.virtualId}
-                      // Brushing runs sideways along a row while the list
-                      // scrolls up and down, so the browser keeps the vertical
-                      // pan and leaves horizontal movement to the brush.
-                      style={{ touchAction: "pan-y" }}
-                      onPointerEnter={() => handleCardHover(card.virtualId)}
-                      onPointerDown={(event) =>
-                        handleCardPointerDown(card.virtualId, event)
-                      }
-                    >
-                      <img
-                        onContextMenu={(event) => {
-                          event.preventDefault();
-                          if (onCardRightClick && card.uid) {
-                            onCardRightClick(card.uid, card.name);
-                          }
-                        }}
-                        onDragStart={(event) => event.preventDefault()}
-                        draggable={false}
-                        className={`w-full rounded-md ${
-                          selectedCardIds.has(card.virtualId)
-                            ? "ring-1 ring-blue-100"
-                            : ""
-                        }`}
-                        src={cardImageUrl(card.uid)}
-                        alt={card.name}
-                        style={{ borderRadius: "5%" }}
-                      />
-                      <ShieldNumber shieldMap={shieldMap} card={card} />
-                    </div>
-                  ))}
+                  selectedCardsObjectCards.map((card) => {
+                    const isSelected = selectedCardIds.has(card.virtualId);
+                    const atLimit =
+                      !isSelected &&
+                      maxSelections > 1 &&
+                      selectedCurrentCardIds.length >= maxSelections;
+                    return (
+                      <div
+                        key={card.virtualId}
+                        className={`dm-action-card ${isSelected ? "dm-action-card-selected" : ""} ${atLimit ? "dm-action-card-at-limit" : ""}`}
+                        data-card-id={card.virtualId}
+                        style={{ touchAction: "pan-y" }}
+                        onPointerEnter={() => handleCardHover(card.virtualId)}
+                        onPointerDown={(event) =>
+                          handleCardPointerDown(card.virtualId, event)
+                        }
+                      >
+                        <img
+                          onContextMenu={(event) => {
+                            event.preventDefault();
+                            if (card.uid) {
+                              if (!onCardRightClick) playCardPreviewSound();
+                              onCardRightClick?.(card.uid, card.name, card);
+                            }
+                          }}
+                          onDragStart={(event) => event.preventDefault()}
+                          draggable={false}
+                          className="w-full rounded-md"
+                          src={cardImageUrl(card.uid)}
+                          alt={card.name}
+                          style={{ borderRadius: "5%" }}
+                        />
+                        {isSelected && (
+                          <span className="dm-action-check" aria-hidden="true">
+                            ✓
+                          </span>
+                        )}
+                        <ShieldNumber shieldMap={shieldMap} card={card} />
+                      </div>
+                    );
+                  })}
 
                 {cardsObject && !selectedCardsObjectCards.length && (
                   <div className="text-sm text-gray-400">No cards to show</div>
                 )}
 
                 {!cardsObject &&
-                  cards?.map((card) => (
+                  cards?.map((card) => {
+                    const isSelected = selectedCardIds.has(card.virtualId);
+                    const atLimit =
+                      !isSelected &&
+                      maxSelections > 1 &&
+                      selectedCurrentCardIds.length >= maxSelections;
+                    return (
+                      <div
+                        key={card.virtualId}
+                        className={`dm-action-card ${isSelected ? "dm-action-card-selected" : ""} ${atLimit ? "dm-action-card-at-limit" : ""}`}
+                        data-card-id={card.virtualId}
+                        style={{ touchAction: "pan-y" }}
+                        onPointerEnter={() => handleCardHover(card.virtualId)}
+                        onPointerDown={(event) =>
+                          handleCardPointerDown(card.virtualId, event)
+                        }
+                      >
+                        <img
+                          onContextMenu={(event) => {
+                            event.preventDefault();
+                            if (card.uid) {
+                              if (!onCardRightClick) playCardPreviewSound();
+                              onCardRightClick?.(card.uid, card.name, card);
+                            }
+                          }}
+                          onDragStart={(event) => event.preventDefault()}
+                          draggable={false}
+                          className="w-full rounded-md"
+                          src={cardImageUrl(card.uid)}
+                          alt={card.name}
+                          style={{ borderRadius: "5%" }}
+                        />
+                        {isSelected && (
+                          <span className="dm-action-check" aria-hidden="true">
+                            ✓
+                          </span>
+                        )}
+                        <ShieldNumber shieldMap={shieldMap} card={card} />
+                      </div>
+                    );
+                  })}
+
+                {!cardsObject &&
+                  unselectableCards?.map((card) => (
                     <div
                       key={card.virtualId}
-                      className="relative w-full"
-                      data-card-id={card.virtualId}
-                      style={{ touchAction: "pan-y" }}
-                      onPointerEnter={() => handleCardHover(card.virtualId)}
-                      onPointerDown={(event) =>
-                        handleCardPointerDown(card.virtualId, event)
-                      }
+                      className="dm-action-card dm-action-card-unavailable"
                     >
                       <img
                         onContextMenu={(event) => {
                           event.preventDefault();
-                          if (onCardRightClick && card.uid) {
-                            onCardRightClick(card.uid, card.name);
+                          if (card.uid) {
+                            if (!onCardRightClick) playCardPreviewSound();
+                            onCardRightClick?.(card.uid, card.name, card);
                           }
                         }}
-                        onDragStart={(event) => event.preventDefault()}
                         draggable={false}
-                        className={`w-full rounded-md ${
-                          selectedCardIds.has(card.virtualId)
-                            ? "ring-1 ring-blue-100"
-                            : ""
-                        }`}
+                        className="w-full cursor-not-allowed rounded-md opacity-45 grayscale"
                         src={cardImageUrl(card.uid)}
                         alt={card.name}
                         style={{ borderRadius: "5%" }}
                       />
-                      <ShieldNumber shieldMap={shieldMap} card={card} />
-                    </div>
-                  ))}
-
-                {!cardsObject &&
-                  unselectableCards?.map((card) => (
-                    <div key={card.virtualId} className="relative w-full">
-                      <img
-                        onContextMenu={(event) => {
-                          event.preventDefault();
-                          if (onCardRightClick && card.uid) {
-                            onCardRightClick(card.uid, card.name);
-                          }
-                        }}
-                        draggable={false}
-                        className="w-full cursor-not-allowed rounded-md opacity-50 grayscale"
-                        src={cardImageUrl(card.uid)}
-                        alt={card.name}
-                        style={{ borderRadius: "5%" }}
-                      />
+                      <span className="dm-action-unavailable-tag">
+                        Unavailable
+                      </span>
                       <ShieldNumber shieldMap={shieldMap} card={card} />
                     </div>
                   ))}
@@ -419,7 +463,7 @@ export function Action({
                 return (
                   <div
                     key={card.virtualId}
-                    className="relative w-full"
+                    className={`dm-action-card ${isSelected ? "dm-action-card-selected" : ""}`}
                     data-card-id={card.virtualId}
                     style={{ touchAction: "pan-y" }}
                     onPointerEnter={() => handleCardHover(card.virtualId)}
@@ -430,15 +474,14 @@ export function Action({
                     <img
                       onContextMenu={(event) => {
                         event.preventDefault();
-                        if (onCardRightClick && card.uid) {
-                          onCardRightClick(card.uid, card.name);
+                        if (card.uid) {
+                          if (!onCardRightClick) playCardPreviewSound();
+                          onCardRightClick?.(card.uid, card.name, card);
                         }
                       }}
                       onDragStart={(event) => event.preventDefault()}
                       draggable={false}
-                      className={`w-full rounded-md ${
-                        isSelected ? "ring-1 ring-blue-100" : ""
-                      }`}
+                      className="w-full rounded-md"
                       src={cardImageUrl(card.uid)}
                       alt={card.name}
                       style={{ borderRadius: "5%" }}
@@ -466,29 +509,67 @@ export function Action({
             </div>
           )}
 
-          {(isCardSelection || actionType === ActionType.Order) && (
-            <div className="flex items-center gap-4">
-              <Button
-                onClick={() =>
-                  onChoose({
-                    cards: selectedCurrentCardIds,
-                    cancel: false,
-                    count: 0,
-                  })
-                }
-              >
-                Choose
-              </Button>
-              {cancellable && (
-                <Button variant="gray" onClick={onClose}>
-                  Close
-                </Button>
-              )}
-              <div className="hidden flex-1 text-right text-xs italic text-gray-300 sm:block">
-                Click and drag to (de)select faster
+          {(isCardSelection || actionType === ActionType.Order) && (() => {
+            const countSelected = selectedCurrentCardIds.length;
+            const validCount =
+              countSelected >= minSelections &&
+              (maxSelections <= 0 || countSelected <= maxSelections);
+            const limitLabel =
+              minSelections === maxSelections
+                ? `Choose ${minSelections}`
+                : minSelections > 0
+                  ? `Select ${minSelections}–${maxSelections}`
+                  : `Up to ${maxSelections}`;
+            return (
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`dm-action-counter ${validCount ? "dm-action-counter-ready" : ""}`}
+                    >
+                      Selected: {countSelected}
+                      {maxSelections > 0 ? ` / ${maxSelections}` : ""}
+                    </span>
+                    <span className="text-slate-400">{limitLabel}</span>
+                  </div>
+                  <span className="hidden text-xs italic text-slate-400 sm:inline">
+                    Right-click to inspect · Drag to multi-select
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Button
+                    disabled={!validCount}
+                    disabledTooltip={
+                      countSelected < minSelections
+                        ? `Select at least ${minSelections} card${minSelections === 1 ? "" : "s"}`
+                        : "Too many cards selected"
+                    }
+                    onClick={() =>
+                      onChoose({
+                        cards: selectedCurrentCardIds,
+                        cancel: false,
+                        count: 0,
+                      })
+                    }
+                  >
+                    Confirm ({countSelected})
+                  </Button>
+                  <Button
+                    variant="gray"
+                    disabled={countSelected === 0}
+                    onClick={clearSelection}
+                  >
+                    Clear
+                  </Button>
+                  {cancellable && (
+                    <Button variant="gray" onClick={onClose}>
+                      Cancel
+                    </Button>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {actionType === ActionType.Question &&
             (choices && choices.length > 0 ? (

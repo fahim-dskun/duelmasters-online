@@ -19,6 +19,7 @@ var upgrader = websocket.Upgrader{
 type DuelSession struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
+	Avatar   string `json:"avatar,omitempty"`
 	MatchID  string `json:"matchId"`
 	jwt.RegisteredClaims
 }
@@ -85,6 +86,7 @@ func (api *API) websocketHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s := server.NewSocket(conn, hub, duelSession.ID, duelSession.Username)
+	s.User.Avatar = duelSession.Avatar
 
 	// Handle the connection in a new goroutine to free up this memory
 	go s.Listen()

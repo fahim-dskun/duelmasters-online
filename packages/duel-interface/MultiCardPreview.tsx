@@ -1,6 +1,6 @@
 import { cardImageUrl } from "./cardImages";
 import { useEffect } from "react";
-import { playUiClickSound } from "./battleEffects";
+import { playCardPreviewSound } from "./battleEffects";
 import { Button } from "./Button";
 
 interface MultiCardPreviewCard {
@@ -77,7 +77,9 @@ export function MultiCardPreview({
 
   const handleCardClick = (card: MultiCardPreviewCard, e: React.MouseEvent) => {
     e.preventDefault();
-    playUiClickSound();
+    if (!onCardClick) {
+      playCardPreviewSound();
+    }
     if (onCardClick) {
       onCardClick(card.imageId, card.name);
     }

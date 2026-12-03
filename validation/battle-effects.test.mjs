@@ -263,3 +263,30 @@ test('suspended AudioContext resumes before playing ui_click and respects mute',
   delete globalThis.window;
   delete globalThis.localStorage;
 });
+
+test('V2.8 card_select, card_deselect, card_preview audio cues rate-limit and respect mute', ()=>{
+  const oscCalls=[];
+  let ctx;
+  class FakeContext {
+    state='running';currentTime=1;sampleRate=44100;destination={};constructor(){ctx=this;}
+    createOscillator(){return {type:'sine',frequency:{setValueAtTime:(f)=>oscCalls.push(f),exponentialRampToValueAtTime(){}},connect(){},disconnect(){},start(){},stop(){}};}
+    createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},disconnect(){}};}
+    createBuffer(){return {getChannelData:()=>new Float32Array(22050),sampleRate:44100};}
+    createBufferSource(){return {buffer:null,connect(){},disconnect(){},start(){},stop(){},onended:null};}
+    createBiquadFilter(){return {type:'bandpass',frequency:{setValueAtTime(){},exponentialRampToValueAtTime(){}},Q:{setValueAtTime(){}},connect(){},disconnect(){}};}
+    close(){this.state='closed';return Promise.resolve();}
+  }
+  globalThis.window={AudioContext:FakeContext};
+  const audio=new BattleAudio();
+  audio.unlock();
+  audio.play('card_select');
+  audio.play('card_select'); // rate-limited at same timestamp
+  audio.play('card_deselect');
+  audio.play('card_preview');
+  assert.deepEqual(oscCalls,[560,1120,620,480]);
+  ctx.currentTime=1.2;
+  audio.play('card_select');
+  assert.deepEqual(oscCalls,[560,1120,620,480,560,1120]);
+  audio.close();
+  delete globalThis.window;
+});

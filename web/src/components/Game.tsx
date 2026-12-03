@@ -6,6 +6,7 @@ import {
 } from "../../../packages/duel-interface";
 import { api, errorMessage } from "../api";
 import type { MatchToken, RoomMode } from "../types";
+import { SettingsModal } from "./SettingsModal";
 
 function websocketBaseUrl(): string {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -17,6 +18,7 @@ interface GameProps {
   roomToken?: string;
   mode?: RoomMode;
   spectator?: boolean;
+  onBackToLobby?: () => void;
   onHome: () => void;
 }
 
@@ -25,11 +27,13 @@ export function Game({
   roomToken,
   mode = "2v2",
   spectator = false,
+  onBackToLobby,
   onHome,
 }: GameProps) {
   const [matchToken, setMatchToken] = useState<MatchToken | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [showSettings, setShowSettings] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,9 +42,10 @@ export function Game({
 
     const load = async () => {
       try {
-        const token = spectator
-          ? await api.spectate(roomId)
-          : await api.roomToken(roomId, roomToken ?? "");
+        const token =
+          spectator && !roomToken
+            ? await api.spectate(roomId)
+            : await api.roomToken(roomId, roomToken ?? "");
         if (!cancelled) setMatchToken(token);
       } catch (err) {
         if (!cancelled) setError(errorMessage(err));
@@ -66,18 +71,24 @@ export function Game({
           }),
         );
       } catch {
-        // The result banner is optional; never block leaving the table.
+        // The result banner is optional; never block returning to the room.
       }
-      onHome();
+      if (onBackToLobby) {
+        onBackToLobby();
+      } else {
+        onHome();
+      }
     },
-    [mode, onHome],
+    [mode, onBackToLobby, onHome],
   );
 
   if (error) {
     return (
       <main className="dm-home-bg flex min-h-screen items-center justify-center px-4 text-[#f0f4ff]">
         <div className="dm-home-panel w-full max-w-md p-6 text-center">
-          <h1 className="dm-font-display text-lg font-bold text-[#f0f4ff]">Could not open the table</h1>
+          <h1 className="dm-font-display text-lg font-bold text-[#f0f4ff]">
+            Could not open the table
+          </h1>
           <p className="mt-2 text-sm text-[#94a3b8]">{error}</p>
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
@@ -94,11 +105,12 @@ export function Game({
               type="button"
               onClick={() => {
                 playUiClickSound();
-                onHome();
+                if (onBackToLobby) onBackToLobby();
+                else onHome();
               }}
               className="dm-home-btn-secondary cursor-pointer px-4 py-2 text-sm font-semibold"
             >
-              Back to home
+              {onBackToLobby ? "Back to room lobby" : "Back to home"}
             </button>
           </div>
         </div>
@@ -122,12 +134,20 @@ export function Game({
   }
 
   return (
-    <Duel
-      hostUrl={websocketBaseUrl()}
-      duelId={matchToken.matchId}
-      duelToken={matchToken.duelToken}
-      onLeaveDuel={onHome}
-      onDuelFinished={handleFinished}
-    />
+    <>
+      <Duel
+        hostUrl={websocketBaseUrl()}
+        duelId={matchToken.matchId}
+        duelToken={matchToken.duelToken}
+        onLeaveDuel={onBackToLobby ?? onHome}
+        onDuelFinished={handleFinished}
+        onOpenSettings={() => setShowSettings(true)}
+      />
+      <SettingsModal
+        visible={showSettings}
+        inActiveDuel
+        onClose={() => setShowSettings(false)}
+      />
+    </>
   );
 }

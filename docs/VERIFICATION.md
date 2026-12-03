@@ -1,3 +1,19 @@
+# V2.8 verification — current source update
+
+| Check | Result |
+|---|---|
+| Shared interface (`packages/duel-interface`) `tsc` build | PASS |
+| Production web app (`web`) `tsc -b && vite build` | PASS (56 modules transformed) |
+| Node validation unit tests (`node --test validation/*.test.mjs`) | PASS — 13/13 (including `card_select`, `card_deselect`, `card_preview` audio cues & `dm.avatar.v1` storage) |
+| Full Go binary build (`go build ./cmd/duel-masters`) | PASS |
+| Go static analysis (`go vet ./...`) | PASS |
+| Full Go test suite (`go test ./... -count=1`) | PASS — `api` (0.139s), `game/match` (0.244s), `tests` (0.216s), `tests/cards` (13.652s), `tests/fx` (0.489s) |
+| Go race detector (`go test -race`) | BLOCKED locally — no `gcc`/CGO compiler installed on Windows host (runs in Linux CI) |
+| `.dev` Vite build | BLOCKED locally — `.dev/node_modules` not preinstalled in clean source tree |
+| Playwright Chromium & live Docker hosted smoke (`hosted-smoke.mjs`, `lobby-browser-smoke.py`, `arena-browser-smoke.py`) | NOT RUN locally — `python`/Playwright/Docker unavailable in this Windows shell (updated for V2.8; run in CI/Docker) |
+
+---
+
 # V2.5 verification — current source update
 
 | Check | Result |

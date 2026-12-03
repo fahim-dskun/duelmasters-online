@@ -9,7 +9,7 @@ async function req(path, method='GET', body, token, expected=200) {
   const text=await res.text(); assert.equal(res.status,expected,`${method} ${path}: ${text.slice(0,200)}`);
   return text ? JSON.parse(text) : null;
 }
-const health=await req('/api/health'); assert.equal(health.version,"2.5"); assert.equal(health.webReady,true); assert.equal(health.localDev,false); assert.ok(health.cards>0);
+const health=await req('/api/health'); assert.equal(health.version,"2.8"); assert.equal(health.webReady,true); assert.equal(health.localDev,false); assert.ok(health.cards>0);
 const html=await fetch(base+'/'); assert.equal(html.status,200); const source=await html.text(); assert.match(source,/<div id="root">/);
 for (const [,path] of source.matchAll(/(?:src|href)="(\/assets\/[^\"]+)"/g)) {const asset=await fetch(base+path); assert.equal(asset.status,200);}
 assert.equal((await fetch(base+'/assets/missing-test.js')).status,404);
@@ -37,15 +37,21 @@ function connect(info) {
 const opening=(phase,round)=>m=>m.header==='opening'&&m.phase===phase&&m.round===round;
 const board=(id)=>m=>m.header==='state_update'&&m.state.turnId===id;
 const choice=(c,phase,round,payload)=>c.send({header:'opening_choice',phase,round,...payload});
-const privateHost=await req('/api/rooms','POST',{username:'Private Smoke',mode:'1v1'},undefined,201);
+const defaultPub=await req('/api/rooms','POST',{username:'Default Public Smoke',mode:'1v1'},undefined,201);
+assert.equal(defaultPub.room.public,true);
+assert.equal(defaultPub.room.turnTimer,'default');
+assert.equal(defaultPub.room.turnDurationSeconds,90);
+assert.ok((await req('/api/rooms')).some(r=>r.id===defaultPub.room.id));
+await req('/api/rooms/'+defaultPub.room.id+'/seat','DELETE',undefined,defaultPub.token,204);
+const privateHost=await req('/api/rooms','POST',{username:'Private Smoke',mode:'1v1',public:false},undefined,201);
 assert.equal(privateHost.room.public,false);
 assert.ok(!(await req('/api/rooms')).some(r=>r.id===privateHost.room.id));
 await req('/api/rooms/'+privateHost.room.id+'/seat','DELETE',undefined,privateHost.token,204);
 for(const [mode,count] of [['1v1',2],['2v2',4]]) {
   // Creating a room returns HTTP 201; the remaining lobby operations return 200.
-  const host=await req('/api/rooms','POST',{username:'Smoke Host',deck,mode,public:true},undefined,201);
+  const host=await req('/api/rooms','POST',{username:'Smoke Host',deck,mode,public:true,turnTimer:'turbo'},undefined,201);
   const path='/api/rooms/'+host.room.id; const players=[host];
-  const listed=(await req('/api/rooms')).find(r=>r.id===host.room.id); assert.equal(listed.mode,mode); assert.equal(listed.maxPlayers,count); assert.equal(listed.playerCount,1); assert.deepEqual(Object.keys(listed).sort(),['createdAt','id','maxPlayers','mode','name','playerCount']);
+  const listed=(await req('/api/rooms')).find(r=>r.id===host.room.id); assert.equal(listed.mode,mode); assert.equal(listed.maxPlayers,count); assert.equal(listed.playerCount,1); assert.equal(listed.turnTimer,'turbo'); assert.deepEqual(Object.keys(listed).sort(),['allowSpectators','createdAt','hostAvatar','id','maxPlayers','maxSpectators','mode','name','playerCount','spectatorCount','turnDurationSeconds','turnTimer']);
   assert.equal((await fetch(base+'/room/'+host.room.id)).status,200);
   for(let i=1;i<count;i++) players.push(await req(path+'/join','POST',{username:'Smoke Player '+i,deck}));
   assert.ok(!(await req('/api/rooms')).some(r=>r.id===host.room.id));
@@ -90,6 +96,7 @@ for(const [mode,count] of [['1v1',2],['2v2',4]]) {
     const result=await connections[0].waitFor(opening('reveal',round));
     assert.ok(result.winner>=0);
     const states=(await Promise.all(connections.map(c=>c.waitFor(board(1))))).map(m=>m.state);
+    assert.ok(connections[0].messages.some(m=>m.header==='chat'&&/Opening RPS/i.test(m.message)));
     assert.equal(states.at(-1).spectator,true);
     assert.equal(Boolean(states[0].teamDuel),mode==='2v2');
     const startSeat=result.winner===0?1:mode==='1v1'?2:3;

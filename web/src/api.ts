@@ -2,10 +2,11 @@ import type {
   CardInfo,
   Health,
   MatchToken,
-  RoomMode,
   PublicRoomSummary,
+  RoomMode,
   RoomResponse,
   RoomView,
+  TurnTimerPreset,
 } from "./types";
 
 export class ApiError extends Error {
@@ -74,31 +75,62 @@ function authHeaders(token?: string): HeadersInit {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+export interface CreateRoomParams {
+  username: string;
+  avatar?: string;
+  deck?: string[];
+  mode?: RoomMode;
+  public?: boolean;
+  turnTimer?: TurnTimerPreset;
+  allowSpectators?: boolean;
+  spectatorRevealHands?: boolean;
+  maxSpectators?: number;
+}
+
 export const api = {
   health: () => request<Health>("/api/health"),
 
   cards: () => request<CardInfo[]>("/api/cards"),
 
-  publicRooms: (signal?: AbortSignal) => request<PublicRoomSummary[]>("/api/rooms", { signal, cache: "no-store" }),
+  publicRooms: (signal?: AbortSignal) =>
+    request<PublicRoomSummary[]>("/api/rooms", { signal, cache: "no-store" }),
 
-  createRoom: (username: string, deck?: string[], mode: RoomMode = "2v2", isPublic = false) =>
+  createRoom: (params: CreateRoomParams) =>
     request<RoomResponse>("/api/rooms", {
       method: "POST",
-      body: JSON.stringify({ username, deck, mode, public: isPublic }),
+      body: JSON.stringify({
+        username: params.username,
+        avatar: params.avatar,
+        deck: params.deck,
+        mode: params.mode ?? "1v1",
+        public: params.public ?? true,
+        turnTimer: params.turnTimer ?? "default",
+        allowSpectators: params.allowSpectators ?? true,
+        spectatorRevealHands: params.spectatorRevealHands ?? true,
+        maxSpectators: params.maxSpectators,
+      }),
     }),
 
   getRoom: (roomId: string, token?: string) =>
     request<RoomView>(`/api/rooms/${encodeURIComponent(roomId)}`, {
       headers: authHeaders(token),
+      cache: "no-store",
     }),
 
-  joinRoom: (roomId: string, username: string, deck?: string[]) =>
+  joinRoom: (
+    roomId: string,
+    username: string,
+    deck?: string[],
+    avatar?: string,
+    spectate = false,
+    token?: string,
+  ) =>
     request<RoomResponse>(
       `/api/rooms/${encodeURIComponent(roomId)}/join`,
       {
         method: "POST",
-        headers: authHeaders(undefined),
-        body: JSON.stringify({ username, deck }),
+        headers: authHeaders(token),
+        body: JSON.stringify({ username, avatar, deck, spectate }),
       },
     ),
 
@@ -108,6 +140,82 @@ export const api = {
       headers: authHeaders(token),
       body: JSON.stringify({ deck }),
     }),
+
+  setReady: (roomId: string, token: string, ready: boolean) =>
+    request<RoomView>(`/api/rooms/${encodeURIComponent(roomId)}/ready`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ ready }),
+    }),
+
+  updateSettings: (
+    roomId: string,
+    token: string,
+    settings: Partial<{
+      public: boolean;
+      mode: RoomMode;
+      turnTimer: TurnTimerPreset;
+      allowSpectators: boolean;
+      spectatorRevealHands: boolean;
+      maxSpectators: number;
+    }>,
+  ) =>
+    request<RoomView>(`/api/rooms/${encodeURIComponent(roomId)}/settings`, {
+      method: "PUT",
+      headers: authHeaders(token),
+      body: JSON.stringify(settings),
+    }),
+
+  updateProfile: (
+    roomId: string,
+    token: string,
+    profile: { username?: string; avatar?: string },
+  ) =>
+    request<RoomResponse>(`/api/rooms/${encodeURIComponent(roomId)}/profile`, {
+      method: "PUT",
+      headers: authHeaders(token),
+      body: JSON.stringify(profile),
+    }),
+
+  moveToSpectator: (roomId: string, token: string) =>
+    request<RoomView>(
+      `/api/rooms/${encodeURIComponent(roomId)}/move-to-spectator`,
+      {
+        method: "POST",
+        headers: authHeaders(token),
+      },
+    ),
+
+  takeSeat: (roomId: string, token: string, seat?: number, deck?: string[]) =>
+    request<RoomView>(`/api/rooms/${encodeURIComponent(roomId)}/take-seat`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ seat, deck }),
+    }),
+
+  requestSwap: (
+    roomId: string,
+    token: string,
+    target: { targetSeat?: number; targetUsername?: string },
+  ) =>
+    request<RoomView>(
+      `/api/rooms/${encodeURIComponent(roomId)}/swap-request`,
+      {
+        method: "POST",
+        headers: authHeaders(token),
+        body: JSON.stringify(target),
+      },
+    ),
+
+  respondSwap: (roomId: string, token: string, accept: boolean) =>
+    request<RoomView>(
+      `/api/rooms/${encodeURIComponent(roomId)}/swap-respond`,
+      {
+        method: "POST",
+        headers: authHeaders(token),
+        body: JSON.stringify({ accept }),
+      },
+    ),
 
   leaveRoom: (roomId: string, token: string) =>
     request<void>(`/api/rooms/${encodeURIComponent(roomId)}/seat`, {
@@ -127,9 +235,9 @@ export const api = {
       headers: authHeaders(token),
     }),
 
-  spectate: (roomId: string) =>
+  spectate: (roomId: string, token?: string) =>
     request<MatchToken>(
       `/api/rooms/${encodeURIComponent(roomId)}/spectate`,
-      { method: "POST" },
+      { method: "POST", headers: authHeaders(token) },
     ),
 };

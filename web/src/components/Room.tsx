@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import {
+  AvatarBadge,
   getBattleAudio,
   isBattleAudioMuted,
   playUiClickSound,
@@ -14,25 +15,49 @@ import {
 import { api, errorMessage } from "../api";
 import {
   clearSession,
+  loadAvatar,
   loadNickname,
   loadPrimaryDeck,
   loadSession,
   roomShareUrl,
+  saveAvatar,
   saveNickname,
   saveSession,
   type StoredSession,
 } from "../storage";
-import type { CardInfo, RoomSeat, RoomView } from "../types";
+import {
+  formatTurnTimerShort,
+  TURN_TIMER_OPTIONS,
+  type CardInfo,
+  type RoomSeat,
+  type RoomView,
+  type TurnTimerPreset,
+} from "../types";
 import { DeckBuilder } from "./DeckBuilder";
 import { Footer } from "./Footer";
 import { Game } from "./Game";
+import { SettingsModal } from "./SettingsModal";
 
 interface RoomProps {
   roomId: string;
   onHome: () => void;
 }
 
-function SeatCard({ seat }: { seat: RoomSeat }) {
+function SeatCard({
+  seat,
+  canTakeOpenSeat,
+  canRequestSwap,
+  hasPendingSwap,
+  onTakeSeat,
+  onRequestSwap,
+}: {
+  seat: RoomSeat;
+  canTakeOpenSeat: boolean;
+  canRequestSwap: boolean;
+  hasPendingSwap: boolean;
+  onTakeSeat: (seatNumber: number) => void;
+  onRequestSwap: (seatNumber: number) => void;
+}) {
   return (
     <div
       className={`rounded-lg border px-3 py-2.5 transition-colors ${
@@ -47,6 +72,13 @@ function SeatCard({ seat }: { seat: RoomSeat }) {
         <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-[#24364d] bg-[#060910]/80 text-[11px] font-bold text-[#cbd5e1]">
           {seat.seat}
         </span>
+        {seat.occupied && (
+          <AvatarBadge
+            avatarId={seat.avatar}
+            username={seat.username}
+            size={24}
+          />
+        )}
         <span
           className={`min-w-0 flex-1 truncate text-sm font-semibold ${
             seat.occupied ? "text-[#f0f4ff]" : "text-[#64748b]"
@@ -65,20 +97,55 @@ function SeatCard({ seat }: { seat: RoomSeat }) {
           </span>
         )}
       </div>
-      <div className="mt-1.5 pl-8 text-[11px]">
-        {!seat.occupied ? (
-          <span className="text-[#64748b]">Waiting for a player</span>
-        ) : seat.ready ? (
-          <span className="text-emerald-300">● Deck ready</span>
-        ) : (
-          <span className="text-[#e5bd65]">● Building a deck</span>
+
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 pl-8 text-[11px]">
+        <div>
+          {!seat.occupied ? (
+            <span className="text-[#64748b]">Waiting for a player</span>
+          ) : seat.ready ? (
+            <span className="text-emerald-300">● Ready</span>
+          ) : (
+            <span className="text-[#e5bd65]">● Not ready / Deck</span>
+          )}
+        </div>
+
+        {!seat.occupied && canTakeOpenSeat && (
+          <button
+            type="button"
+            onClick={() => onTakeSeat(seat.seat)}
+            className="cursor-pointer rounded border border-[#38d5ff]/45 bg-[#00b8f0]/15 px-2 py-0.5 text-[10px] font-bold text-[#7dd3fc] hover:bg-[#00b8f0]/25"
+          >
+            Take Seat
+          </button>
+        )}
+
+        {seat.occupied && !seat.isYou && canRequestSwap && (
+          <button
+            type="button"
+            disabled={hasPendingSwap}
+            onClick={() => onRequestSwap(seat.seat)}
+            className="cursor-pointer rounded border border-[#24364d] bg-[#101b2d] px-2 py-0.5 text-[10px] font-semibold text-[#cbd5e1] hover:border-[#38d5ff]/50 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            Swap
+          </button>
         )}
       </div>
     </div>
   );
 }
 
-function TeamSeatGrid({ room }: { room: RoomView }) {
+function TeamSeatGrid({
+  room,
+  isMember,
+  onTakeSeat,
+  onRequestSwap,
+}: {
+  room: RoomView;
+  isMember: boolean;
+  onTakeSeat: (seatNumber: number) => void;
+  onRequestSwap: (seatNumber: number) => void;
+}) {
+  const hasPendingSwap = Boolean(room.pendingSwap);
   if (room.mode === "1v1") {
     return (
       <div className="grid gap-3 sm:grid-cols-2">
@@ -98,7 +165,14 @@ function TeamSeatGrid({ room }: { room: RoomView }) {
             >
               {idx === 0 ? "Player 1" : "Player 2"}
             </h3>
-            <SeatCard seat={seat} />
+            <SeatCard
+              seat={seat}
+              canTakeOpenSeat={isMember}
+              canRequestSwap={isMember}
+              hasPendingSwap={hasPendingSwap}
+              onTakeSeat={onTakeSeat}
+              onRequestSwap={onRequestSwap}
+            />
           </section>
         ))}
       </div>
@@ -127,7 +201,15 @@ function TeamSeatGrid({ room }: { room: RoomView }) {
             {room.seats
               .filter((seat) => seat.team === team)
               .map((seat) => (
-                <SeatCard key={seat.seat} seat={seat} />
+                <SeatCard
+                  key={seat.seat}
+                  seat={seat}
+                  canTakeOpenSeat={isMember}
+                  canRequestSwap={isMember}
+                  hasPendingSwap={hasPendingSwap}
+                  onTakeSeat={onTakeSeat}
+                  onRequestSwap={onRequestSwap}
+                />
               ))}
           </div>
         </section>
@@ -140,7 +222,9 @@ function LoadingScreen({ label }: { label: string }) {
   return (
     <main className="dm-home-bg flex min-h-screen items-center justify-center px-4 text-[#f0f4ff]">
       <div className="dm-home-panel px-8 py-7 text-center">
-        <div className="dm-font-display text-lg font-bold tracking-wide">{label}</div>
+        <div className="dm-font-display text-lg font-bold tracking-wide">
+          {label}
+        </div>
         <p className="mt-2 text-sm text-[#94a3b8]">This only takes a moment.</p>
       </div>
     </main>
@@ -158,10 +242,13 @@ export function Room({ roomId, onHome }: RoomProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [joinName, setJoinName] = useState(() => loadNickname());
+  const [avatar, setAvatar] = useState(() => loadAvatar());
   const [cards, setCards] = useState<CardInfo[] | null>(null);
   const [cardsError, setCardsError] = useState<string | null>(null);
   const [showBuilder, setShowBuilder] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [watching, setWatching] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [muted, setMuted] = useState(() => isBattleAudioMuted());
   const roomRef = useRef<RoomView | null>(null);
   const selfJoinedAtRef = useRef<number>(0);
@@ -220,7 +307,15 @@ export function Room({ roomId, onHome }: RoomProps) {
         setRoom(next);
         setPollError(null);
         setLoading(false);
-        if (token && next.started && next.yourSeat === 0) {
+        if (next.expired && next.closedReason) {
+          clearSession(roomId);
+          setSession(null);
+        } else if (
+          token &&
+          next.started &&
+          next.yourSeat === 0 &&
+          !next.isSpectator
+        ) {
           clearSession(roomId);
           setSession(null);
         }
@@ -244,7 +339,7 @@ export function Room({ roomId, onHome }: RoomProps) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [roomId, session?.token]);
+  }, [roomId, session?.token, refreshTick]);
 
   useEffect(() => {
     if (!room || room.started || cards || cardsError) return;
@@ -262,8 +357,7 @@ export function Room({ roomId, onHome }: RoomProps) {
     };
   }, [room, cards, cardsError]);
 
-  const handleJoin = async (event: FormEvent) => {
-    event.preventDefault();
+  const joinWithMode = async (asSpectator: boolean) => {
     playUiClick();
     const name = joinName.trim();
     if (!name) {
@@ -277,16 +371,28 @@ export function Room({ roomId, onHome }: RoomProps) {
     setError(null);
     try {
       const savedDeck = loadPrimaryDeck();
-      const response = await api.joinRoom(roomId, name, savedDeck?.cards);
+      const response = await api.joinRoom(
+        roomId,
+        name,
+        savedDeck?.cards,
+        avatar,
+        asSpectator,
+        session?.token,
+      );
       selfJoinedAtRef.current = Date.now();
       audio.play("room_join");
       const nextSession = { roomId, token: response.token };
       saveNickname(name);
+      saveAvatar(avatar);
       saveSession(nextSession);
       setSession(nextSession);
       setRoom(response.room);
-      setJoinName(
-        response.room.seats.find((seat) => seat.isYou)?.username ?? name,
+      setNotice(
+        asSpectator
+          ? "Joined as spectator."
+          : savedDeck
+            ? "Seated with your active 40-card deck."
+            : "Seated! Build or select a 40-card deck to ready up.",
       );
     } catch (err) {
       setError(errorMessage(err));
@@ -295,16 +401,130 @@ export function Room({ roomId, onHome }: RoomProps) {
     }
   };
 
+  const handleJoin = async (event: FormEvent) => {
+    event.preventDefault();
+    await joinWithMode(false);
+  };
+
   const handleSaveDeck = useCallback(
     async (deck: string[]) => {
       if (!session) throw new Error("Join the room before saving a deck.");
       const updated = await api.updateDeck(roomId, session.token, deck);
       setRoom(updated);
-      setNotice("Deck saved. Your seat is ready.");
+      setNotice("Deck saved and marked ready.");
       setShowBuilder(false);
     },
     [roomId, session],
   );
+
+  const handleToggleReady = async () => {
+    if (!session || !room) return;
+    playUiClick();
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.setReady(roomId, session.token, !room.isReady);
+      setRoom(updated);
+      setNotice(updated.isReady ? "You are ready." : "Marked not ready.");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUpdateSettings = async (
+    patch: Parameters<typeof api.updateSettings>[2],
+  ) => {
+    if (!session) return;
+    playUiClick();
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.updateSettings(roomId, session.token, patch);
+      setRoom(updated);
+      setNotice("Room settings updated.");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleMoveToSpectator = async () => {
+    if (!session) return;
+    playUiClick();
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.moveToSpectator(roomId, session.token);
+      setRoom(updated);
+      setNotice("Moved to spectator slots.");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTakeSeat = async (seatNumber?: number) => {
+    if (!session) return;
+    playUiClick();
+    setBusy(true);
+    setError(null);
+    try {
+      const savedDeck = loadPrimaryDeck();
+      const updated = await api.takeSeat(
+        roomId,
+        session.token,
+        seatNumber,
+        room?.isSpectator ? savedDeck?.cards : undefined,
+      );
+      setRoom(updated);
+      setNotice(
+        seatNumber ? `Moved to Seat ${seatNumber}.` : "Took open player seat.",
+      );
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRequestSwap = async (targetSeat?: number, targetUsername?: string) => {
+    if (!session) return;
+    playUiClick();
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.requestSwap(roomId, session.token, {
+        targetSeat,
+        targetUsername,
+      });
+      setRoom(updated);
+      setNotice("Swap request sent.");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRespondSwap = async (accept: boolean) => {
+    if (!session) return;
+    playUiClick();
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.respondSwap(roomId, session.token, accept);
+      setRoom(updated);
+      setNotice(accept ? "Seat swap completed." : "Swap request closed.");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleStart = async () => {
     if (!session) return;
@@ -328,7 +548,7 @@ export function Room({ roomId, onHome }: RoomProps) {
       onHome();
       return;
     }
-    if (!window.confirm("Leave this room? Your seat will reopen.")) return;
+    if (!window.confirm("Leave this room? Your slot will reopen.")) return;
     setBusy(true);
     setError(null);
     try {
@@ -342,6 +562,12 @@ export function Room({ roomId, onHome }: RoomProps) {
       setBusy(false);
     }
   };
+
+  const handleBackToLobby = useCallback(() => {
+    setWatching(false);
+    setRoom((prev) => (prev ? { ...prev, started: false } : prev));
+    setRefreshTick((n) => n + 1);
+  }, []);
 
   const copyInvite = async () => {
     if (!room) return;
@@ -367,7 +593,9 @@ export function Room({ roomId, onHome }: RoomProps) {
     return (
       <main className="dm-home-bg flex min-h-screen items-center justify-center px-4 text-[#f0f4ff]">
         <div className="dm-home-panel w-full max-w-md p-6 text-center">
-          <h1 className="dm-font-display text-lg font-bold text-[#f0f4ff]">Could not open the room</h1>
+          <h1 className="dm-font-display text-lg font-bold text-[#f0f4ff]">
+            Could not open the room
+          </h1>
           <p className="mt-2 text-sm text-[#94a3b8]">
             {error ?? "That room does not exist."}
           </p>
@@ -399,16 +627,19 @@ export function Room({ roomId, onHome }: RoomProps) {
     return (
       <main className="dm-home-bg flex min-h-screen items-center justify-center px-4 text-[#f0f4ff]">
         <div className="dm-home-panel w-full max-w-md p-6 text-center">
-          <h1 className="dm-font-display text-lg font-bold text-[#f0f4ff]">This match has ended</h1>
+          <h1 className="dm-font-display text-lg font-bold text-[#f0f4ff]">
+            {room.closedReason ? "Room Closed" : "This match has ended"}
+          </h1>
           <p className="mt-2 text-sm text-[#94a3b8]">
-            The room is still remembered, but its duel table is closed.
+            {room.closedReason ??
+              "The room table is no longer available."}
           </p>
           <button
             type="button"
             onClick={handleHome}
             className="dm-home-btn-primary mt-5 cursor-pointer px-4 py-2 text-sm font-bold"
           >
-            Back to home
+            Back to Home / Directory
           </button>
         </div>
       </main>
@@ -417,19 +648,29 @@ export function Room({ roomId, onHome }: RoomProps) {
 
   if (room.started) {
     const mode = room.mode ?? "2v2";
-    if (session && room.yourSeat > 0 && !watching) {
+    if (session && (room.yourSeat > 0 || room.isSpectator) && !watching) {
       return (
         <Game
           roomId={room.id}
           roomToken={session.token}
           mode={mode}
+          spectator={Boolean(room.isSpectator)}
+          onBackToLobby={handleBackToLobby}
           onHome={handleHome}
         />
       );
     }
 
     if (watching) {
-      return <Game roomId={room.id} mode={mode} spectator onHome={handleHome} />;
+      return (
+        <Game
+          roomId={room.id}
+          mode={mode}
+          spectator
+          onBackToLobby={handleBackToLobby}
+          onHome={handleHome}
+        />
+      );
     }
 
     return (
@@ -438,21 +679,29 @@ export function Room({ roomId, onHome }: RoomProps) {
           <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full border border-[#38d5ff]/35 bg-[#38d5ff]/12 text-xl text-[#38d5ff]">
             ▶
           </div>
-          <h1 className="dm-font-display text-lg font-bold text-[#f0f4ff]">Match in progress</h1>
+          <h1 className="dm-font-display text-lg font-bold text-[#f0f4ff]">
+            Match in progress
+          </h1>
           <p className="mt-2 text-sm text-[#94a3b8]">
             {room.name} · {room.playerCount} players are dueling.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                playUiClick();
-                setWatching(true);
-              }}
-              className="dm-home-btn-primary cursor-pointer px-4 py-2 text-sm font-bold"
-            >
-              Watch match
-            </button>
+            {room.allowSpectators ? (
+              <button
+                type="button"
+                onClick={() => {
+                  playUiClick();
+                  setWatching(true);
+                }}
+                className="dm-home-btn-primary cursor-pointer px-4 py-2 text-sm font-bold"
+              >
+                Watch Match
+              </button>
+            ) : (
+              <span className="rounded-lg border border-[#24364d] bg-[#060910]/70 px-3 py-2 text-xs text-[#94a3b8]">
+                Spectators disabled by host
+              </span>
+            )}
             <button
               type="button"
               onClick={handleHome}
@@ -468,9 +717,16 @@ export function Room({ roomId, onHome }: RoomProps) {
 
   const mode = room.mode ?? "2v2";
   const maxPlayers = room.maxPlayers || (mode === "1v1" ? 2 : 4);
+  const isMember = Boolean(session && (room.yourSeat > 0 || room.isSpectator));
+  const timerSummary = formatTurnTimerShort(
+    room.turnTimer,
+    room.turnDurationSeconds,
+  );
 
-  if (!session || room.yourSeat === 0) {
+  if (!isMember) {
     const full = room.playerCount >= maxPlayers;
+    const canSpectate =
+      room.allowSpectators && room.spectatorCount < room.maxSpectators;
     return (
       <main className="dm-home-bg flex min-h-screen flex-col px-4 pt-6 pb-4 text-[#f0f4ff] sm:pt-10">
         <div className="relative z-10 mx-auto flex w-full max-w-2xl flex-1 flex-col">
@@ -482,48 +738,96 @@ export function Room({ roomId, onHome }: RoomProps) {
             >
               ← Back home
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full border border-[#00b8f0]/35 bg-[#00b8f0]/12 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#38d5ff]">
                 {mode}
               </span>
+              <span className="rounded-full border border-[#e5bd65]/35 bg-[#e5bd65]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#e5bd65]">
+                {timerSummary}
+              </span>
               <span className="rounded-full border border-[#24364d] bg-[#0b1322]/80 px-3 py-0.5 text-xs text-[#94a3b8]">
-                {room.playerCount}/{maxPlayers} players · {room.public ? "Public" : "Private"}
+                {room.playerCount}/{maxPlayers} players ·{" "}
+                {room.public ? "Public" : "Private"}
               </span>
             </div>
           </div>
 
           <div className="dm-home-panel p-5 sm:p-6">
-            <h1 className="dm-font-display text-2xl font-bold tracking-wide text-[#f0f4ff]">{room.name}</h1>
+            <h1 className="dm-font-display text-2xl font-bold tracking-wide text-[#f0f4ff]">
+              {room.name}
+            </h1>
             <p className="mt-1 text-sm text-[#94a3b8]">
-              Join an open seat, then build or load a 40-card deck.
+              {full
+                ? "Player seats are full — join as a spectator or wait for a seat to open."
+                : "Join an open seat or join the spectator gallery."}
             </p>
 
             <div className="mt-5">
-              <TeamSeatGrid room={room} />
+              <TeamSeatGrid
+                room={room}
+                isMember={false}
+                onTakeSeat={() => {}}
+                onRequestSwap={() => {}}
+              />
             </div>
 
-            {full ? (
-              <div className="mt-5 rounded-lg border border-[#e5bd65]/35 bg-[#e5bd65]/10 px-4 py-3 text-sm text-[#f7e2a8]">
-                This room is full. If someone leaves, their seat reopens here.
+            {room.spectators.length > 0 && (
+              <div className="mt-4 rounded-lg border border-[#24364d] bg-[#060910]/60 p-3">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">
+                  Spectators ({room.spectatorCount}/{room.maxSpectators})
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {room.spectators.map((spec) => (
+                    <span
+                      key={spec.username}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#24364d] bg-[#0b1322] px-2.5 py-1 text-xs"
+                    >
+                      <AvatarBadge
+                        avatarId={spec.avatar}
+                        username={spec.username}
+                        size={18}
+                      />
+                      <span>{spec.username}</span>
+                    </span>
+                  ))}
+                </div>
               </div>
-            ) : (
-              <form onSubmit={handleJoin} className="mt-5">
-                <label
-                  htmlFor="join-name"
-                  className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]"
+            )}
+
+            <form onSubmit={handleJoin} className="mt-5">
+              <label
+                htmlFor="join-name"
+                className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]"
+              >
+                Player Name & Avatar
+              </label>
+              <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playUiClick();
+                    setShowSettings(true);
+                  }}
+                  title="Choose avatar"
+                  className="shrink-0 self-start cursor-pointer rounded-full sm:self-auto"
                 >
-                  Player Name
-                </label>
-                <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row">
-                  <input
-                    id="join-name"
-                    value={joinName}
-                    onChange={(event) => setJoinName(event.target.value)}
-                    maxLength={24}
-                    placeholder="e.g. Shobu"
-                    autoComplete="nickname"
-                    className="dm-home-input min-w-0 flex-1 px-3.5 py-2.5 text-sm"
+                  <AvatarBadge
+                    avatarId={avatar}
+                    username={joinName || "Duelist"}
+                    size={36}
+                    ring
                   />
+                </button>
+                <input
+                  id="join-name"
+                  value={joinName}
+                  onChange={(event) => setJoinName(event.target.value)}
+                  maxLength={24}
+                  placeholder="e.g. Shobu"
+                  autoComplete="nickname"
+                  className="dm-home-input min-w-0 flex-1 px-3.5 py-2.5 text-sm"
+                />
+                {!full && (
                   <button
                     type="submit"
                     disabled={busy}
@@ -531,9 +835,19 @@ export function Room({ roomId, onHome }: RoomProps) {
                   >
                     {busy ? "Joining…" : "Join Room"}
                   </button>
-                </div>
-              </form>
-            )}
+                )}
+                {canSpectate && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => joinWithMode(true)}
+                    className="dm-home-btn-secondary cursor-pointer px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
+                  >
+                    Join as Spectator
+                  </button>
+                )}
+              </div>
+            </form>
 
             {(error || pollError) && (
               <div
@@ -567,17 +881,27 @@ export function Room({ roomId, onHome }: RoomProps) {
           </div>
           <Footer className="mt-8" />
         </div>
+        <SettingsModal
+          visible={showSettings}
+          onClose={() => setShowSettings(false)}
+          onApply={({ username: nextName, avatar: nextAvatar }) => {
+            setJoinName(nextName);
+            setAvatar(nextAvatar);
+          }}
+          onSoundChange={setMuted}
+        />
       </main>
     );
   }
 
   const mySeat = room.seats.find((seat) => seat.isYou);
   const missingPlayers = maxPlayers - room.playerCount;
-  const missingDecks = room.seats
+  const notReadyPlayers = room.seats
     .filter((seat) => seat.occupied && !seat.ready)
     .map((seat) => seat.username ?? "Player");
   const canStart =
-    room.isHost && room.playerCount === maxPlayers && missingDecks.length === 0;
+    room.isHost && room.playerCount === maxPlayers && notReadyPlayers.length === 0;
+  const openSeatsExist = room.playerCount < maxPlayers;
 
   return (
     <main className="dm-home-bg flex min-h-screen flex-col px-3 pt-5 pb-4 text-[#f0f4ff] sm:px-5 sm:pt-7">
@@ -591,12 +915,17 @@ export function Room({ roomId, onHome }: RoomProps) {
               <span className="rounded-full border border-[#00b8f0]/35 bg-[#00b8f0]/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#38d5ff]">
                 {mode}
               </span>
+              <span className="rounded-full border border-[#e5bd65]/35 bg-[#e5bd65]/10 px-2 py-0.5 text-[10px] font-semibold text-[#e5bd65]">
+                {timerSummary}
+              </span>
               <span className="rounded-full border border-[#24364d] bg-[#0b1322]/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#94a3b8]">
                 {room.public ? "Public" : "Private"}
               </span>
             </div>
             <p className="mt-0.5 text-xs text-[#94a3b8]">
-              {room.playerCount}/{maxPlayers} players · {room.isHost ? "You are the host" : "Lobby"}
+              {room.playerCount}/{maxPlayers} players · {room.spectatorCount}/
+              {room.maxSpectators} spectators ·{" "}
+              {room.isHost ? "You are the host" : room.isSpectator ? "Spectating" : "Lobby"}
             </p>
           </div>
           <button
@@ -607,6 +936,18 @@ export function Room({ roomId, onHome }: RoomProps) {
             className="dm-home-btn-secondary cursor-pointer px-3 py-1.5 text-xs font-semibold"
           >
             {muted ? "Sound off" : "Sound on"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playUiClick();
+              setShowSettings(true);
+            }}
+            aria-label="Open player settings"
+            className="dm-home-btn-secondary inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+          >
+            <AvatarBadge avatarId={avatar} username={joinName} size={16} />
+            <span>Settings</span>
           </button>
           <button
             type="button"
@@ -624,6 +965,44 @@ export function Room({ roomId, onHome }: RoomProps) {
             Leave room
           </button>
         </header>
+
+        {room.inactivityWarningSeconds && room.inactivityWarningSeconds > 0 ? (
+          <div className="mb-3 rounded-lg border border-amber-400/45 bg-amber-500/12 px-4 py-2.5 text-sm text-amber-200">
+            Room inactive: closing automatically in{" "}
+            <strong>{room.inactivityWarningSeconds}s</strong> unless someone
+            changes settings, deck, ready state, or seats.
+          </div>
+        ) : null}
+
+        {room.pendingSwap && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#38d5ff]/45 bg-[#00b8f0]/12 px-4 py-2.5 text-sm text-[#e0f2fe]">
+            <span>
+              {room.pendingSwap.isIncoming
+                ? `${room.pendingSwap.fromName} wants to swap seats with you.`
+                : `Waiting for ${room.pendingSwap.toName} to accept your swap request…`}
+            </span>
+            <div className="flex gap-2">
+              {room.pendingSwap.isIncoming && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleRespondSwap(true)}
+                  className="dm-home-btn-primary cursor-pointer px-3 py-1 text-xs font-bold"
+                >
+                  Accept Swap
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleRespondSwap(false)}
+                className="dm-home-btn-secondary cursor-pointer px-3 py-1 text-xs font-semibold"
+              >
+                {room.pendingSwap.isIncoming ? "Decline" : "Cancel"}
+              </button>
+            </div>
+          </div>
+        )}
 
         {(notice || pollError || error) && (
           <div className="mb-4 space-y-2">
@@ -643,7 +1022,7 @@ export function Room({ roomId, onHome }: RoomProps) {
           </div>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_330px]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="space-y-4">
             <section className="dm-home-panel p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -651,7 +1030,7 @@ export function Room({ roomId, onHome }: RoomProps) {
                   Invite Link
                 </h2>
                 <span className="text-[11px] text-[#64748b]">
-                  Anyone with this link can take an open seat
+                  Share link for players or spectators
                 </span>
               </div>
               <div className="mt-2 flex gap-2">
@@ -671,41 +1050,149 @@ export function Room({ roomId, onHome }: RoomProps) {
               </div>
             </section>
 
-            <TeamSeatGrid room={room} />
+            <TeamSeatGrid
+              room={room}
+              isMember
+              onTakeSeat={(seatNum) => handleTakeSeat(seatNum)}
+              onRequestSwap={(seatNum) => handleRequestSwap(seatNum)}
+            />
 
             <section className="dm-home-panel p-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="min-w-0 flex-1">
-                  <h2 className="dm-font-display text-base font-bold text-[#f0f4ff]">Your Deck</h2>
-                  <p className="mt-0.5 text-xs text-[#94a3b8]">
-                    {mySeat?.ready
-                      ? "40 cards saved. Your seat is ready."
-                      : "Build exactly 40 cards (max 4 copies of each)."}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="dm-font-display text-sm font-bold text-[#f0f4ff]">
+                    Spectators ({room.spectatorCount}/{room.maxSpectators})
+                  </h2>
+                  <p className="text-[11px] text-[#94a3b8]">
+                    {room.allowSpectators
+                      ? room.spectatorRevealHands
+                        ? "Spectators can view all players' hands (read-only)."
+                        : "Spectator hand viewing is hidden."
+                      : "Spectators are disabled in this room."}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playUiClick();
-                    setShowBuilder(true);
-                  }}
-                  disabled={Boolean(cardsError)}
-                  className="dm-home-btn-secondary cursor-pointer px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {mySeat?.ready ? "Change deck" : "Build deck"}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  {!room.isSpectator && room.allowSpectators && (
+                    <button
+                      type="button"
+                      disabled={busy || room.spectatorCount >= room.maxSpectators}
+                      onClick={handleMoveToSpectator}
+                      className="dm-home-btn-secondary cursor-pointer px-3 py-1.5 text-xs font-semibold disabled:opacity-45"
+                    >
+                      Move to Spectator
+                    </button>
+                  )}
+                  {room.isSpectator && openSeatsExist && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleTakeSeat()}
+                      className="dm-home-btn-primary cursor-pointer px-3 py-1.5 text-xs font-bold disabled:opacity-45"
+                    >
+                      Take Open Seat
+                    </button>
+                  )}
+                </div>
               </div>
-              {cardsError && (
-                <div className="mt-3 rounded-lg border border-[#b91c24]/60 bg-[#b91c24]/15 px-3 py-2 text-xs text-red-200">
-                  Could not load the card catalog: {cardsError}
+
+              {room.spectators.length === 0 ? (
+                <p className="mt-3 text-xs text-[#64748b]">
+                  No spectators currently watching.
+                </p>
+              ) : (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {room.spectators.map((spec) => (
+                    <div
+                      key={spec.username}
+                      className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                        spec.isYou
+                          ? "border-[#38d5ff]/55 bg-[#00b8f0]/12"
+                          : "border-[#24364d] bg-[#060910]/65"
+                      }`}
+                    >
+                      <AvatarBadge
+                        avatarId={spec.avatar}
+                        username={spec.username}
+                        size={20}
+                      />
+                      <span className="font-semibold text-[#f0f4ff]">
+                        {spec.username}
+                      </span>
+                      {spec.isHost && (
+                        <span className="text-[10px] font-bold uppercase text-[#e5bd65]">
+                          Host
+                        </span>
+                      )}
+                      {spec.isYou && (
+                        <span className="text-[10px] font-bold uppercase text-[#38d5ff]">
+                          You
+                        </span>
+                      )}
+                      {!spec.isYou && !room.isSpectator && !room.pendingSwap && (
+                        <button
+                          type="button"
+                          onClick={() => handleRequestSwap(undefined, spec.username)}
+                          className="cursor-pointer rounded border border-[#24364d] px-1.5 py-0.5 text-[10px] text-[#94a3b8] hover:border-[#38d5ff] hover:text-[#f0f4ff]"
+                        >
+                          Swap
+                        </button>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
-              {!cards && !cardsError && (
-                <p className="mt-3 text-xs text-[#64748b]">
-                  Loading the card catalog…
-                </p>
-              )}
             </section>
+
+            {!room.isSpectator && (
+              <section className="dm-home-panel p-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="dm-font-display text-base font-bold text-[#f0f4ff]">
+                      Your Deck & Readiness
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[#94a3b8]">
+                      {room.yourDeck?.length === 40
+                        ? mySeat?.ready
+                          ? "40 cards saved and marked Ready."
+                          : "40 cards loaded. Mark Ready when you want to play."
+                        : "Build or select a 40-card deck (max 4 copies each)."}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playUiClick();
+                        setShowBuilder(true);
+                      }}
+                      disabled={Boolean(cardsError)}
+                      className="dm-home-btn-secondary cursor-pointer px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {room.yourDeck?.length === 40 ? "Change deck" : "Build deck"}
+                    </button>
+                    {room.yourDeck?.length === 40 && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleToggleReady}
+                        className={`cursor-pointer rounded-[7px] border px-4 py-2 text-sm font-bold transition ${
+                          mySeat?.ready
+                            ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
+                            : "dm-home-btn-primary"
+                        }`}
+                      >
+                        {mySeat?.ready ? "✓ Ready" : "Ready Up"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {cardsError && (
+                  <div className="mt-3 rounded-lg border border-[#b91c24]/60 bg-[#b91c24]/15 px-3 py-2 text-xs text-red-200">
+                    Could not load the card catalog: {cardsError}
+                  </div>
+                )}
+              </section>
+            )}
           </div>
 
           <aside className="space-y-4">
@@ -721,15 +1208,21 @@ export function Room({ roomId, onHome }: RoomProps) {
                     {room.playerCount}/{maxPlayers}
                   </span>
                 </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#94a3b8]">Turn Timer</span>
+                  <span className="font-semibold text-[#e5bd65]">
+                    {timerSummary}
+                  </span>
+                </div>
                 {missingPlayers > 0 && (
                   <p className="text-xs text-[#64748b]">
                     Waiting for {missingPlayers} more player
                     {missingPlayers === 1 ? "" : "s"}.
                   </p>
                 )}
-                {missingDecks.length > 0 && (
+                {notReadyPlayers.length > 0 && (
                   <p className="text-xs text-[#e5bd65]">
-                    Waiting for decks from: {missingDecks.join(", ")}
+                    Not ready: {notReadyPlayers.join(", ")}
                   </p>
                 )}
               </div>
@@ -747,7 +1240,7 @@ export function Room({ roomId, onHome }: RoomProps) {
                       ? "Start Match"
                       : missingPlayers > 0
                         ? `Waiting for ${missingPlayers} more`
-                        : "Waiting for all decks"}
+                        : "Waiting for all players ready"}
                 </button>
               ) : (
                 <div className="mt-4 rounded-lg border border-[#24364d] bg-[#060910]/65 px-3 py-2.5 text-center text-xs text-[#94a3b8]">
@@ -774,12 +1267,89 @@ export function Room({ roomId, onHome }: RoomProps) {
                   >
                     <div className="font-bold">Seat {seat.seat}</div>
                     <div className="truncate">
-                      {seat.occupied ? (seat.ready ? "Ready" : "Deck") : "Open"}
+                      {seat.occupied ? (seat.ready ? "Ready" : "Wait") : "Open"}
                     </div>
                   </div>
                 ))}
               </div>
             </section>
+
+            {room.isHost && (
+              <section className="dm-home-panel p-4">
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">
+                  Host Room Settings
+                </h2>
+                <div className="mt-3 space-y-3 text-xs">
+                  <div>
+                    <div className="mb-1 text-[#94a3b8]">Turn Timer Preset</div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {TURN_TIMER_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            handleUpdateSettings({
+                              turnTimer: opt.id as TurnTimerPreset,
+                            })
+                          }
+                          aria-pressed={room.turnTimer === opt.id}
+                          className={`cursor-pointer rounded border px-2 py-1.5 text-left font-semibold transition ${
+                            room.turnTimer === opt.id
+                              ? "border-[#38d5ff] bg-[#00b8f0]/15 text-[#f0f4ff]"
+                              : "border-[#24364d] bg-[#060910]/65 text-[#94a3b8] hover:border-[#38d5ff]/45"
+                          }`}
+                        >
+                          {opt.shortLabel}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-3">
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-[#cbd5e1]">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(room.public)}
+                        onChange={(e) =>
+                          handleUpdateSettings({ public: e.target.checked })
+                        }
+                        className="accent-[#38d5ff]"
+                      />
+                      <span>Public room</span>
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-[#cbd5e1]">
+                      <input
+                        type="checkbox"
+                        checked={room.allowSpectators}
+                        onChange={(e) =>
+                          handleUpdateSettings({
+                            allowSpectators: e.target.checked,
+                          })
+                        }
+                        className="accent-[#38d5ff]"
+                      />
+                      <span>Allow spectators</span>
+                    </label>
+                    {room.allowSpectators && (
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-[#cbd5e1]">
+                        <input
+                          type="checkbox"
+                          checked={room.spectatorRevealHands}
+                          onChange={(e) =>
+                            handleUpdateSettings({
+                              spectatorRevealHands: e.target.checked,
+                            })
+                          }
+                          className="accent-[#38d5ff]"
+                        />
+                        <span>Spectators see hands</span>
+                      </label>
+                    )}
+                  </div>
+                </div>
+              </section>
+            )}
 
             <section className="dm-home-panel p-4 text-xs leading-relaxed text-[#94a3b8]">
               <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">
@@ -787,18 +1357,26 @@ export function Room({ roomId, onHome }: RoomProps) {
               </h2>
               {mode === "1v1" ? (
                 <ul className="mt-2 list-disc space-y-1 pl-4">
-                  <li>Rock-paper-scissors decides who opens. Turns are 60 seconds.</li>
-                  <li>The first turn skips its draw step.</li>
-                  <li>Charge one mana, then summon or cast during your turn.</li>
+                  <li>
+                    Rock-paper-scissors decides who opens. Turn timer:{" "}
+                    {timerSummary}.
+                  </li>
+                  <li>
+                    Decisions pause the turn clock (20s limit). Disconnected players
+                    get a 120s grace bank.
+                  </li>
                   <li>Break all 5 opponent shields and attack directly to win.</li>
                 </ul>
               ) : (
                 <ul className="mt-2 list-disc space-y-1 pl-4">
-                  <li>Team representatives play rock-paper-scissors; turns are 60 seconds.</li>
+                  <li>
+                    Team representatives play RPS; turn timer: {timerSummary}.
+                  </li>
+                  <li>
+                    Decisions pause the turn clock (20s limit). Disconnected players
+                    get a 120s grace bank.
+                  </li>
                   <li>A team wins once both opposing players are eliminated.</li>
-                  <li>Charge one mana, then summon or cast during your turn.</li>
-                  <li>Attack either enemy player or their creatures.</li>
-                  <li>The defending team may block, teammate second.</li>
                 </ul>
               )}
             </section>
@@ -833,6 +1411,30 @@ export function Room({ roomId, onHome }: RoomProps) {
           </div>
         </div>
       )}
+
+      <SettingsModal
+        visible={showSettings}
+        currentDeck={room.yourDeck}
+        onClose={() => setShowSettings(false)}
+        onApply={async ({ username: nextName, avatar: nextAvatar, deck }) => {
+          if (!session) return;
+          const res = await api.updateProfile(roomId, session.token, {
+            username: nextName,
+            avatar: nextAvatar,
+          });
+          setJoinName(nextName);
+          setAvatar(nextAvatar);
+          const updatedSession = { roomId, token: res.token };
+          saveSession(updatedSession);
+          setSession(updatedSession);
+          let nextRoom = res.room;
+          if (deck && deck.length === 40 && !room.isSpectator) {
+            nextRoom = await api.updateDeck(roomId, res.token, deck);
+          }
+          setRoom(nextRoom);
+        }}
+        onSoundChange={setMuted}
+      />
     </main>
   );
 }

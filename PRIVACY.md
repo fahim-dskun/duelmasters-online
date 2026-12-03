@@ -3,6 +3,7 @@
 This unofficial simulator has no player accounts or persistent player-profile database.
 
 - `dm.nickname.v1`: your display name, stored in your browser's `localStorage`.
+- `dm.avatar.v1`: your selected original avatar ID (`default` by default), stored in your browser's `localStorage`.
 - `dm.decks.v1`: your saved deck library (deck names, IDs and card IDs).
 - `dm.activeDeck.v1`: the selected saved deck ID.
 - `dm.session.v1.<roomId>`: a signed room-seat token used to reconnect after refreshing. Treat it as a credential; do not share it.

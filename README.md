@@ -1,10 +1,10 @@
-# Duel Masters V2.5
+# Duel Masters V2.8
 
-**Start here:** [Deployment guide](docs/DEPLOYMENT.md) · [FAQ](FAQ.md) · [Verification report](docs/VERIFICATION.md) · [Asset permissions](docs/ASSETS.md) · [Privacy](PRIVACY.md)
+**Start here:** [Deployment guide](docs/DEPLOYMENT.md) · [FAQ](FAQ.md) · [V2.8 release notes](docs/V2.8.md) · [Verification report](docs/VERIFICATION.md) · [Asset permissions](docs/ASSETS.md) · [Privacy](PRIVACY.md)
 
 This is a source-only deployment candidate, not a verified live service. Run the GitHub checks and review asset permissions before public distribution.
 
-**V2.5 opening and turn clocks:** See [V2.5 rules and test checklist](docs/V2.5.md). The opening is decided by rock-paper-scissors, with automatic choices after 10 seconds.
+**V2.8 room, timer, avatar, and spectator rules:** See [V2.8 rules and release guide](docs/V2.8.md). New rooms default to Public visibility and the 90-second turn timer, with persistent replay rooms, 20s paused decision prompts, 120s disconnect grace, dynamic battlezone power display, spectator controls, and original anime-inspired avatars.
 
 **Arena update (V1.1):** See [ARENA-UPDATE.md](docs/history/ARENA-UPDATE.md) for the new battle UI, effect details, validation and Windows launch steps. Double-click `PLAY.cmd` or `SHARE.cmd` to build on first launch.
 
@@ -14,22 +14,27 @@ A multiplayer browser simulator for the [Duel Masters Trading Card Game](<https:
 
 ## Custom rules & differences from official Duel Masters
 
-**This is an unofficial fan simulator with house rules.** The following rules apply to normal website-created rooms in V2.5; they are project-specific choices, not a claim that these are the official tabletop or tournament rules.
+**This is an unofficial fan simulator with house rules.** The following rules apply to normal website-created rooms in V2.8; they are project-specific choices, not a claim that these are the official tabletop or tournament rules.
 
 | Feature | How it works in this simulator |
 |---|---|
-| 1v1 Duel | Two players, separate 40-card decks, alternating turns. The opening and turn-clock rules below apply. |
-| Rock-paper-scissors (RPS) | Before the first turn, both players (or team representatives) have 10 seconds to choose rock, paper or scissors. Choices are locked and hidden until reveal. Missing moves are randomly selected by the server; ties replay. The winner's side starts. |
+| 1v1 Duel | Two players, separate 40-card decks, alternating turns. Rooms default to Public (Private remains available via toggle) and return to the same lobby for replay after finishing. |
+| Rock-paper-scissors (RPS) | Before the first turn, both players (or team representatives) have 10 seconds to choose rock, paper or scissors. Choices stay hidden until both finalize, then every round, timeout auto-pick, tie, and winner/starter is broadcast to the match log. |
 | 2v2 Team Combat | A custom four-player format, with two players per team. Each has an independent deck, hand, mana, shields, battle zone and graveyard. |
 | Team representative | In 2v2, teammates have 10 seconds to nominate themselves or each other. Matching votes or a single vote select the nominee; conflicting votes or no votes are resolved randomly between the two seats. Only the representatives play RPS. |
 | Team turn order | The winning team's first seat opens, regardless of which teammate represented it. The cycle is A1 → B1 → A2 → B2 → A1; a Team B win starts at B1. Eliminated seats are skipped. |
 | Team combat | Players may attack either opposing player or either opponent's eligible creatures. When blocking is allowed, the attacked player gets the first opportunity to block, followed by their teammate. |
 | Team victory | Damage, deck-out or resignation eliminates the individual player. The match continues while a teammate survives. A team loses only when both of its players are eliminated. |
-| 60-second turn clock | Every turn has a server-controlled 60-second limit. At expiry, new turn actions are rejected and play passes once pending effects resolve. Optional unanswered prompts are declined; required prompts use server-selected defaults. The timeout can override effects that prevent voluntary turn ending. |
+| Customizable turn timers | Host selects Turbo (60s), Default (90s, default), Long (120s), or No Time Limit (Unlimited) at room creation or between matches. |
+| Decision-paused 20s timer | Waiting on blocks, shield triggers, searches, selections, or non-dismissible previews pauses the main turn clock and runs a 20-second decision timer (including in Unlimited rooms). Unanswered optional prompts decline; mandatory prompts choose randomly from valid options. |
+| Disconnect grace (120s) | Active-player disconnects pause timers and start a 120-second cumulative per-player grace bank across reconnects. 1v1 expires into forfeit; 2v2 eliminates only the timed-out player. Spectators never pause timers. |
+| Dynamic card power | Authoritative engine power (base, buffs/debuffs, when-attacking) displays on battlezone cards and previews without exposing hidden opponent information. |
+| Spectator seats & hand view | Watchers can join dedicated spectator slots (even when player seats are full), swap mutually with players before start, and view hands only when enabled by the host (`Allow Spectators` / `Spectators See Hands`). Spectators are blocked from all gameplay/admin commands. |
+| Inactive room cleanup | Unstarted idle rooms close after 5 minutes (passive polling does not reset inactivity), warning in the final 60s and notifying remaining members. |
 
 The opening RPS selects the starting side only; it does not change team seating or the rest of the duel's turn rotation. The older authenticated developer match API is an exception: it retains its configured starter and untimed behavior for compatibility.
 
-Read the [full V2.5 rules and test checklist](docs/V2.5.md), [2v2 development notes (historical)](docs/history/2V2_PROGRESS_REPORT.md) and [FAQ](FAQ.md). Card-specific team interactions and clock-expiry behavior have not been exhaustively verified. See [known limitations](#known-limitations) and the [verification report](docs/VERIFICATION.md).
+Read the [V2.8 release notes](docs/V2.8.md), [V2.5 notes](docs/V2.5.md), [2v2 development notes (historical)](docs/history/2V2_PROGRESS_REPORT.md) and [FAQ](FAQ.md). Card-specific team interactions and clock-expiry behavior have not been exhaustively verified. See [known limitations](#known-limitations) and the [verification report](docs/VERIFICATION.md).
 
 ## Credits and AI disclosure
 
@@ -276,14 +281,21 @@ The legacy server-to-server endpoints remain available:
 |---|---|
 | `GET /api/cards` | public |
 | `GET /api/health` | public |
-| `POST /api/rooms` | public: `{ username, deck? }` |
-| `GET /api/rooms/{id}` | public; optional room token reveals your own seat/deck |
-| `POST /api/rooms/{id}/join` | public: `{ username, deck? }` |
+| `POST /api/rooms` | public: `{ username, avatar?, deck?, mode?, public?, turnTimer?, allowSpectators?, spectatorRevealHands? }` |
+| `GET /api/rooms/{id}` | public; optional room token reveals your seat, spectator slot, swap status, and deck |
+| `POST /api/rooms/{id}/join` | public: `{ username, avatar?, deck?, spectate? }` |
 | `PUT /api/rooms/{id}/deck` | room token |
+| `POST /api/rooms/{id}/ready` | room token |
+| `PUT /api/rooms/{id}/settings` | host room token |
+| `PUT /api/rooms/{id}/profile` | room token |
+| `POST /api/rooms/{id}/move-to-spectator` | room token |
+| `POST /api/rooms/{id}/take-seat` | room token |
+| `POST /api/rooms/{id}/swap-request` | room token |
+| `POST /api/rooms/{id}/swap-respond` | room token |
 | `DELETE /api/rooms/{id}/seat` | room token |
 | `POST /api/rooms/{id}/start` | host room token |
 | `POST /api/rooms/{id}/token` | room token → match websocket token |
-| `POST /api/rooms/{id}/spectate` | public spectator token |
+| `POST /api/rooms/{id}/spectate` | public spectator token (when enabled) |
 | `POST /api/match` | server secret (`Authorization: Bearer …`) |
 | `GET /api/matches` | server secret |
 | `GET /ws/{matchId}?duelToken=…` | signed match token |
@@ -295,8 +307,8 @@ Room tokens and match tokens are signed with `secret`. Decks are validated on th
 ## Known limitations
 
 - Rooms are in-memory; there is no database or account system.
-- A room link is the only access control. Anyone with the link can take an open seat.
-- There is no reconnect grace timer for an abandoned seat.
+- A room link is the only access control. Anyone with the link can take an open seat or spectator slot (when enabled).
+- Disconnected players share a cumulative 120-second reconnect grace bank per match; exceeding it forfeits (1v1) or eliminates that player (2v2).
 - The 2v2 format is a house-rule variant, not an official Duel Masters format.
 - The full card catalog has not been audited for every team-targeting interaction.
 - The Go binary does not persist replays or match history.

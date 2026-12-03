@@ -16,13 +16,55 @@ import {
   ActionType,
   ActionWarningMessage,
   ChatMessage,
+  DisconnectedPlayerState,
   DuelFinishedMessage,
   MatchState,
   OpeningState,
   ShowCardsMessage,
+  TimerSyncMessage,
   WaitMessage,
   WarningMessage,
 } from "./types";
+
+function mapDisconnectedPlayers(
+  list?: DisconnectedPlayerState[],
+): DisconnectedPlayerState[] | undefined {
+  if (!list || list.length === 0) return undefined;
+  const now = Date.now();
+  return list.map((dp) => ({
+    ...dp,
+    localGraceDeadline: now + Math.max(0, dp.remainingMs ?? 0),
+  }));
+}
+
+function hydrateMatchTimers(next: MatchState): MatchState {
+  const now = Date.now();
+  const hydrated: MatchState = { ...next };
+  if (hydrated.turnDurationSeconds === 0) {
+    hydrated.localTurnDeadline = undefined;
+  } else if (hydrated.turnPaused) {
+    hydrated.localTurnDeadline = undefined;
+  } else if (hydrated.turnRemainingMs && hydrated.turnRemainingMs > 0) {
+    hydrated.localTurnDeadline = now + hydrated.turnRemainingMs;
+  } else if (hydrated.turnDeadline && hydrated.serverNow) {
+    hydrated.localTurnDeadline =
+      now + Math.max(0, hydrated.turnDeadline - hydrated.serverNow);
+  }
+  if (hydrated.decisionPaused) {
+    hydrated.localDecisionDeadline = undefined;
+  } else if (hydrated.decisionRemainingMs && hydrated.decisionRemainingMs > 0) {
+    hydrated.localDecisionDeadline = now + hydrated.decisionRemainingMs;
+  } else if (hydrated.decisionDeadline && hydrated.serverNow) {
+    hydrated.localDecisionDeadline =
+      now + Math.max(0, hydrated.decisionDeadline - hydrated.serverNow);
+  } else {
+    hydrated.localDecisionDeadline = undefined;
+  }
+  hydrated.disconnectedPlayers = mapDisconnectedPlayers(
+    hydrated.disconnectedPlayers,
+  );
+  return hydrated;
+}
 
 interface UseDuelOptions {
   duelId: string;
@@ -34,6 +76,7 @@ interface UseDuelOptions {
   onActionError?: (message: ActionWarningMessage) => void;
   onActionClose?: () => void;
   onChat?: (message: ChatMessage) => void;
+  onChatHistory?: (messages: ChatMessage[]) => void;
   onWarning?: (message: WarningMessage) => void;
   onWait?: (message: WaitMessage) => void;
   onEndWait?: () => void;
@@ -51,6 +94,7 @@ export function useDuel({
   onActionError,
   onActionClose,
   onChat,
+  onChatHistory,
   onWarning,
   onWait,
   onEndWait,
@@ -59,6 +103,8 @@ export function useDuel({
   effectRef.current = onBattleEffect;
   const soundRef = useRef(onSoundCue);
   soundRef.current = onSoundCue;
+  const chatHistoryRef = useRef(onChatHistory);
+  chatHistoryRef.current = onChatHistory;
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -168,18 +214,30 @@ export function useDuel({
           const data = JSON.parse(event.data);
 
           switch (data.header) {
-            case "opening":
-              setOpening({ ...data, localDeadline: Date.now() + Math.max(0, data.deadline - data.serverNow) });
+            case "opening": {
+              const remaining =
+                typeof data.remainingMs === "number" && data.remainingMs >= 0
+                  ? data.remainingMs
+                  : Math.max(0, (data.deadline ?? 0) - (data.serverNow ?? 0));
+              const disconnectedPlayers = mapDisconnectedPlayers(
+                data.disconnectedPlayers,
+              );
+              setOpponentDisconnected(Boolean(disconnectedPlayers?.length));
+              setOpening({
+                ...data,
+                remainingMs: remaining,
+                localDeadline: Date.now() + remaining,
+                disconnectedPlayers,
+              });
               break;
+            }
             case "opening_done":
               setOpening(null);
               break;
             case "state_update": {
-              const next: MatchState = data.state;
-              if (next.turnDeadline && next.serverNow) {
-                next.localTurnDeadline = Date.now() + Math.max(0, next.turnDeadline - next.serverNow);
-                setOpening(null);
-              }
+              const next = hydrateMatchTimers(data.state);
+              setOpening(null);
+              setOpponentDisconnected(Boolean(next.disconnectedPlayers?.length));
               if (previousState) {
                 for (const effect of boardEffects(previousState, next)) {
                   effectRef.current?.(effect);
@@ -258,6 +316,44 @@ export function useDuel({
             case "close_action":
               onActionClose?.();
               break;
+            case "timer_update": {
+              const msg = data as TimerSyncMessage;
+              const disconnectedPlayers = mapDisconnectedPlayers(
+                msg.disconnectedPlayers,
+              );
+              setOpponentDisconnected(Boolean(disconnectedPlayers?.length));
+              setState((prev) => {
+                if (!prev) return prev;
+                const merged = hydrateMatchTimers({
+                  ...prev,
+                  serverNow: msg.serverNow,
+                  turnDeadline: msg.turnDeadline,
+                  turnDurationSeconds: msg.turnDurationSeconds,
+                  turnRemainingMs: msg.turnRemainingMs,
+                  turnPaused: msg.turnPaused,
+                  decisionDeadline: msg.decisionDeadline,
+                  decisionRemainingMs: msg.decisionRemainingMs,
+                  decisionPaused: msg.decisionPaused,
+                  decisionSeat: msg.decisionSeat,
+                  decisionUsername: msg.decisionUsername,
+                  disconnectedPlayers: msg.disconnectedPlayers,
+                });
+                previousState = merged;
+                return merged;
+              });
+              setOpening((prev) =>
+                prev
+                  ? { ...prev, disconnectedPlayers }
+                  : prev,
+              );
+              break;
+            }
+            case "chat_history": {
+              if (Array.isArray(data.messages)) {
+                chatHistoryRef.current?.(data.messages);
+              }
+              break;
+            }
             case "chat": {
               if (previousState) {
                 const effect = spellEffect(previousState, data);

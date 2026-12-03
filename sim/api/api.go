@@ -69,11 +69,22 @@ func (api *API) Start(port string) {
 	api.HandleFunc("GET /api/rooms/{id}", api.getRoomHandler)
 	api.HandleFunc("POST /api/rooms/{id}/join", api.joinRoomHandler)
 	api.HandleFunc("PUT /api/rooms/{id}/deck", api.updateDeckHandler)
+	api.HandleFunc("POST /api/rooms/{id}/ready", api.setReadyHandler)
+	api.HandleFunc("PUT /api/rooms/{id}/settings", api.updateSettingsHandler)
+	api.HandleFunc("PUT /api/rooms/{id}/profile", api.updateProfileHandler)
+	api.HandleFunc("POST /api/rooms/{id}/move-to-spectator", api.moveToSpectatorHandler)
+	api.HandleFunc("POST /api/rooms/{id}/take-seat", api.takeSeatHandler)
+	api.HandleFunc("POST /api/rooms/{id}/swap-request", api.swapRequestHandler)
+	api.HandleFunc("POST /api/rooms/{id}/swap-respond", api.swapRespondHandler)
 	api.HandleFunc("DELETE /api/rooms/{id}/seat", api.leaveRoomHandler)
 	api.HandleFunc("POST /api/rooms/{id}/start", api.startRoomHandler)
 	api.HandleFunc("POST /api/rooms/{id}/token", api.roomTokenHandler)
 	api.HandleFunc("POST /api/rooms/{id}/spectate", api.spectateRoomHandler)
 	api.HandleFunc("GET /api/health", api.healthHandler)
+
+	stopCleanup := make(chan struct{})
+	defer close(stopCleanup)
+	go api.lobby.startCleanupTicker(stopCleanup)
 
 	// The embedded single-page app. More specific API and websocket patterns
 	// take precedence over this catch-all in Go's ServeMux.

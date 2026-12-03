@@ -25,7 +25,13 @@ export interface ChatMessage {
   header: string;
   message: string;
   sender: string;
+  avatar?: string;
   color: string;
+}
+
+export interface ChatHistoryMessage {
+  header: "chat_history";
+  messages: ChatMessage[];
 }
 
 export interface DuelChatUser {
@@ -69,6 +75,10 @@ export interface CardState {
   civilization: string;
   civilizations?: string[];
   flags: number;
+  hasPower?: boolean;
+  basePower?: number;
+  currentPower?: number;
+  attackingPower?: number;
 }
 
 // ShieldState stores information about the state of a shield
@@ -81,6 +91,7 @@ export interface ShieldState {
 // PlayerState stores information about the state of the current player
 export interface PlayerState {
   username: string;
+  avatar?: string;
   color: string;
   eliminated?: boolean;
   deck: number;
@@ -93,6 +104,30 @@ export interface PlayerState {
   playzone: CardState[];
 }
 
+export interface DisconnectedPlayerState {
+  seat: number;
+  username: string;
+  avatar?: string;
+  graceDeadline: number;
+  remainingMs: number;
+  localGraceDeadline?: number;
+}
+
+export interface TimerSyncMessage {
+  header: "timer_update";
+  serverNow: number;
+  turnDeadline: number;
+  turnDurationSeconds: number;
+  turnRemainingMs: number;
+  turnPaused: boolean;
+  decisionDeadline: number;
+  decisionRemainingMs: number;
+  decisionPaused: boolean;
+  decisionSeat?: number;
+  decisionUsername?: string;
+  disconnectedPlayers?: DisconnectedPlayerState[];
+}
+
 // MatchState stores information about the current state of the match in the eyes of a given player
 export type OpeningPick = "rock" | "paper" | "scissors";
 export interface OpeningState {
@@ -100,23 +135,39 @@ export interface OpeningState {
   round: number;
   deadline: number;
   serverNow: number;
+  remainingMs?: number;
+  paused?: boolean;
   localDeadline: number;
   teamDuel: boolean;
   seat: number;
   players: Record<number, string>;
+  avatars?: Record<number, string>;
   representatives: [number, number];
   vote: number;
   pick: string;
   locked: [boolean, boolean];
   result: [string, string];
+  autoPicked?: [boolean, boolean];
   winner: number;
   starter: string;
+  disconnectedPlayers?: DisconnectedPlayerState[];
 }
 export interface MatchState {
   turnDeadline?: number;
   serverNow?: number;
   turnId?: number;
   localTurnDeadline?: number;
+  turnDurationSeconds?: number;
+  turnRemainingMs?: number;
+  turnPaused?: boolean;
+  decisionDeadline?: number;
+  decisionRemainingMs?: number;
+  decisionPaused?: boolean;
+  decisionSeat?: number;
+  decisionUsername?: string;
+  localDecisionDeadline?: number;
+  spectatorHandsVisible?: boolean;
+  disconnectedPlayers?: DisconnectedPlayerState[];
   myTurn: boolean;
   hasAddedManaThisRound: boolean;
   hasAttackedThisRound: boolean;
@@ -148,6 +199,7 @@ export interface WarningMessage {
 export interface DuelFinishedPlayer {
   uid: string;
   username?: string;
+  avatar?: string;
 }
 
 export interface DuelFinishedMessage {

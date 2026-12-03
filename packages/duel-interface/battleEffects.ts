@@ -37,7 +37,10 @@ export type BattleSoundKind =
   | "deck_save"
   | "room_create"
   | "room_join"
-  | "rps_swoosh";
+  | "rps_swoosh"
+  | "card_select"
+  | "card_deselect"
+  | "card_preview";
 
 export type Civilization = "fire" | "water" | "nature" | "light" | "darkness";
 
@@ -446,8 +449,13 @@ export class BattleAudio {
 
     const now = ctx.currentTime;
     const minGap =
-      kind === "ui_click" || kind === "deck_add" || kind === "deck_remove"
-        ? 0.035
+      kind === "ui_click" ||
+      kind === "deck_add" ||
+      kind === "deck_remove" ||
+      kind === "card_select" ||
+      kind === "card_deselect" ||
+      kind === "card_preview"
+        ? 0.045
         : kind === "victory" || kind === "defeat" || kind === "player_defeated"
           ? 0.25
           : 0.12;
@@ -581,6 +589,49 @@ export class BattleAudio {
             { f: 392, end: 396, at: 0, dur: 0.11, vol: 0.045, type: "sine" },
             { f: 587.33, end: 591, at: 0.06, dur: 0.18, vol: 0.04, type: "triangle" },
           ]);
+          break;
+        case "card_select":
+          this.playTones(ctx, now, [
+            { f: 560, end: 900, at: 0, dur: 0.052, vol: 0.03, type: "triangle" },
+            { f: 1120, end: 1320, at: 0.012, dur: 0.04, vol: 0.016, type: "sine" },
+          ]);
+          this.playNoise(ctx, now, {
+            at: 0,
+            dur: 0.026,
+            vol: 0.022,
+            filterType: "bandpass",
+            freq: 2100,
+            endFreq: 3100,
+            q: 2.0,
+          });
+          break;
+        case "card_deselect":
+          this.playTones(ctx, now, [
+            { f: 620, end: 340, at: 0, dur: 0.05, vol: 0.026, type: "triangle" },
+          ]);
+          this.playNoise(ctx, now, {
+            at: 0,
+            dur: 0.024,
+            vol: 0.018,
+            filterType: "bandpass",
+            freq: 1750,
+            endFreq: 1050,
+            q: 1.8,
+          });
+          break;
+        case "card_preview":
+          this.playTones(ctx, now, [
+            { f: 480, end: 640, at: 0, dur: 0.045, vol: 0.018, type: "sine" },
+          ]);
+          this.playNoise(ctx, now, {
+            at: 0,
+            dur: 0.022,
+            vol: 0.014,
+            filterType: "bandpass",
+            freq: 2400,
+            endFreq: 1700,
+            q: 2.2,
+          });
           break;
       }
     } catch {
@@ -1147,4 +1198,25 @@ export function playUiClickSound(): void {
   const audio = getBattleAudio();
   audio.unlock();
   audio.play("ui_click");
+}
+
+export function playCardSelectSound(): void {
+  if (isBattleAudioMuted()) return;
+  const audio = getBattleAudio();
+  audio.unlock();
+  audio.play("card_select");
+}
+
+export function playCardDeselectSound(): void {
+  if (isBattleAudioMuted()) return;
+  const audio = getBattleAudio();
+  audio.unlock();
+  audio.play("card_deselect");
+}
+
+export function playCardPreviewSound(): void {
+  if (isBattleAudioMuted()) return;
+  const audio = getBattleAudio();
+  audio.unlock();
+  audio.play("card_preview");
 }

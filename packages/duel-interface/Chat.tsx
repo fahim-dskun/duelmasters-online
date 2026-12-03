@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { getAvatarUrl } from "./avatars";
 import type {
   ChatMessage,
   DuelChatUser,
@@ -21,6 +22,9 @@ export type ReceivedChatMessage = ChatMessage & {
 interface ChatProps {
   messages: ReceivedChatMessage[];
   onSendMessage: (message: string) => void;
+  readOnly?: boolean;
+  readOnlyPlaceholder?: string;
+  avatarByUsername?: ReadonlyMap<string, string>;
   resolveUser?: DuelChatUserResolver;
   renderUserTrigger?: DuelChatUserTriggerRenderer;
   blockedUsers?: readonly string[];
@@ -93,6 +97,9 @@ function ChatAvatar({ user }: { user: DuelChatUser }) {
 function ChatComponent({
   messages,
   onSendMessage,
+  readOnly = false,
+  readOnlyPlaceholder = "Spectator mode · Chat is read-only",
+  avatarByUsername,
   resolveUser,
   renderUserTrigger,
   blockedUsers = EMPTY_BLOCKED_USERS,
@@ -186,6 +193,7 @@ function ChatComponent({
   }, [visibleMessages]);
 
   const handleSend = () => {
+    if (readOnly) return;
     if (inputValue.trim()) {
       onSendMessage(inputValue);
       setInputValue("");
@@ -253,8 +261,15 @@ function ChatComponent({
               previousMessage.sender === message.sender &&
               message.receivedAt - previousMessage.receivedAt <
                 MESSAGE_GROUP_WINDOW_MS;
-            const user = cachedUsers.get(normalizeUsername(message.sender)) ?? {
-              username: message.sender,
+            const cached = cachedUsers.get(normalizeUsername(message.sender));
+            const fallbackAvatar =
+              message.avatar ||
+              avatarByUsername?.get(normalizeUsername(message.sender));
+            const user: DuelChatUser = {
+              username: cached?.username ?? message.sender,
+              avatarUrl:
+                cached?.avatarUrl ??
+                (fallbackAvatar ? getAvatarUrl(fallbackAvatar) : getAvatarUrl("default")),
             };
 
             if (shouldGroup) {
@@ -308,6 +323,7 @@ function ChatComponent({
 
           const followsUserMessage =
             index > 0 && !isFromServer(visibleMessages[index - 1].message);
+          const logAvatar = message.avatar ? getAvatarUrl(message.avatar) : null;
 
           return (
             <div
@@ -317,7 +333,14 @@ function ChatComponent({
               }`}
             >
               <div className={style.bubble}>
-                <div className="text-sm">
+                <div className="text-sm flex items-start gap-2">
+                  {logAvatar && (
+                    <img
+                      src={logAvatar}
+                      alt=""
+                      className="w-4 h-4 rounded-full shrink-0 mt-0.5 object-cover"
+                    />
+                  )}
                   <span className="text-white">{message.message}</span>
                 </div>
               </div>
@@ -334,8 +357,9 @@ function ChatComponent({
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onKeyPress={handleKeyPress}
-          placeholder="Type to chat"
-          className="text-sm w-full rounded-md border border-[#24364d] bg-[#060910]/85 text-[#f0f4ff] placeholder-[#64748b] px-3 py-2 outline-none focus:border-[#00b8f0] focus:ring-2 focus:ring-[#00b8f0]/20"
+          disabled={readOnly}
+          placeholder={readOnly ? readOnlyPlaceholder : "Type to chat"}
+          className="text-sm w-full rounded-md border border-[#24364d] bg-[#060910]/85 text-[#f0f4ff] placeholder-[#64748b] px-3 py-2 outline-none focus:border-[#00b8f0] focus:ring-2 focus:ring-[#00b8f0]/20 disabled:opacity-60 disabled:cursor-not-allowed"
         />
       </div>
     </div>

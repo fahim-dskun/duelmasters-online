@@ -63,3 +63,7 @@ Deploy the Go and web changes together. Run `BUILD.cmd` first if updating an exi
 ## V2.5 deployment check
 
 Deploy the frontend and Go backend together (turn messages now include `turnId`). Rebuild with `BUILD.cmd`; see [V2.5 test checklist](V2.5.md). The `/api/health` response reports version `2.5`. Do not start live matches during deployment.
+
+## V2.8 deployment check
+
+Deploy the frontend and Go backend together (`timer_update`, `chat_history`, room settings, swap, and avatar APIs were added). Rebuild with `BUILD.cmd` or `scripts/build.ps1`; see [V2.8 release notes](V2.8.md). The `/api/health` endpoint reports version `2.8`. Do not deploy while live matches are running.

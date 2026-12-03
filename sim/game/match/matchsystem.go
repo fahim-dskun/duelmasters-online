@@ -126,6 +126,8 @@ func (s *MatchSystem) NewMatch(matchName string, hostID string, hostUsername str
 
 		eventloop: NewEventLoop(),
 
+		decisionWake: make(chan struct{}, 1),
+
 		system: s,
 
 		hostUsername:  hostUsername,

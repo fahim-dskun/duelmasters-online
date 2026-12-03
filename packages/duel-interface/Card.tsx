@@ -10,6 +10,11 @@ export interface CardProps {
   flipped?: boolean;
   /** Small index drawn in the card's top right corner, used to number shields. */
   number?: number;
+  showPower?: boolean;
+  hasPower?: boolean;
+  basePower?: number;
+  currentPower?: number;
+  attackingPower?: number;
   interactable?: boolean;
   canAddToBattlezone?: boolean;
   canAddToManazone?: boolean;
@@ -37,6 +42,11 @@ export function Card({
   rotated = false,
   flipped = false,
   number,
+  showPower = false,
+  hasPower = false,
+  basePower,
+  currentPower,
+  attackingPower,
   interactable = false,
   selected = false,
   summonEffect = false,
@@ -206,6 +216,39 @@ export function Card({
             {number}
           </span>
         )}
+
+        {showPower &&
+          hasPower &&
+          currentPower !== undefined &&
+          !flipped && (() => {
+            const delta = basePower !== undefined ? currentPower - basePower : 0;
+            const hasAttackBonus =
+              attackingPower !== undefined && attackingPower !== currentPower;
+            const stateClass =
+              delta > 0
+                ? "dm-power-buff"
+                : delta < 0
+                  ? "dm-power-debuff"
+                  : "";
+            const titleParts = [
+              `Power: ${currentPower.toLocaleString()}`,
+              basePower !== undefined && delta !== 0
+                ? `Base: ${basePower.toLocaleString()}`
+                : "",
+              hasAttackBonus && attackingPower !== undefined
+                ? `When Attacking: ${attackingPower.toLocaleString()}`
+                : "",
+            ].filter(Boolean);
+            return (
+              <span
+                className={`dm-power-badge ${stateClass} ${hasAttackBonus ? "dm-power-has-atk" : ""}`}
+                title={titleParts.join(" · ")}
+              >
+                {currentPower}
+                {hasAttackBonus ? "⚔" : ""}
+              </span>
+            );
+          })()}
       </div>
     </>
   );

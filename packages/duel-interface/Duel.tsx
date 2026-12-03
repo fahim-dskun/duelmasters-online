@@ -1,5 +1,6 @@
 import { cardImageUrl } from "./cardImages";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AvatarBadge } from "./Avatar";
 import { Opening, TurnClock } from "./Opening";
 import { useDuel } from "./useDuel";
 import { cardHasFlag, PLAYABLE_FLAG, TAP_ABILITY_FLAG, TAPPED_FLAG } from "./types";
@@ -19,12 +20,15 @@ import { Button } from "./Button";
 import { Popup } from "./Popup";
 import { Action } from "./Action";
 import { Chat, type ReceivedChatMessage } from "./Chat";
-import { CardPreview } from "./CardPreview";
+import { CardPreview, type CardPreviewPowerStats } from "./CardPreview";
 import { MultiCardPreview } from "./MultiCardPreview";
 import {
   cardCivilizations,
   getBattleAudio,
   isBattleAudioMuted,
+  playCardDeselectSound,
+  playCardPreviewSound,
+  playCardSelectSound,
   playUiClickSound,
   setBattleAudioMuted,
   type BattleAudio,
@@ -88,6 +92,7 @@ export interface DuelProps {
   onNewTurn?: (myTurn: boolean) => void;
   onLeaveDuel?: () => void;
   onDuelFinished?: (message: DuelFinishedMessage) => void;
+  onOpenSettings?: () => void;
 }
 
 type DragZone =
@@ -120,6 +125,7 @@ interface SelectedCard {
 interface PreviewCard {
   name: string;
   imageId: string;
+  powerStats?: CardPreviewPowerStats;
 }
 
 interface PreviewCards {
@@ -215,7 +221,7 @@ function TeamArenaStrip({
 }: {
   state: MatchState;
   activeEffectPlayers: ReadonlySet<string>;
-  onPreview: (uid: string, name: string) => void;
+  onPreview: (uid: string, name: string, card?: CardState) => void;
 }) {
   if (!state.teamDuel || !state.teammate || !state.otherOpponent) return null;
   const teamA = state.teamIndex === 1 ? [state.opponent, state.otherOpponent] : [state.me, state.teammate];
@@ -228,16 +234,31 @@ function TeamArenaStrip({
         className={`dm-seat ${state.activeUsername === player.username && !player.eliminated ? "dm-seat-active" : ""} ${player.eliminated ? "dm-seat-eliminated" : ""} ${activeEffectPlayers.has(player.username) ? "dm-seat-fx" : ""}`}
       >
         <div className="dm-seat-name" title={player.username}>
+          <AvatarBadge avatarId={player.avatar} username={player.username} size={18} />
           <span className="dm-seat-name-text">{player.username}{player === state.me && !state.spectator ? " · You" : ""}</span>
           {player.eliminated && <span className="dm-ko-badge">KO</span>}
         </div>
         <div className="dm-seat-stats" title="Shields / mana / hand / creatures">
           {player.eliminated ? "Eliminated" : `${player.shieldzone.length} S · ${player.manazone.length} M · ${player.handCount} H · ${player.playzone.length} C`}
         </div>
-        <div className="dm-seat-cards">{player.playzone.slice(0,5).map(card => <button type="button" key={card.virtualId} onClick={() => { playUiClickSound(); onPreview(card.uid, card.name); }} aria-label={`Inspect ${card.name}`}><img src={cardImageUrl(card.uid)} alt="" loading="lazy" /></button>)}{player.playzone.length > 5 && <span>+{player.playzone.length-5}</span>}</div>
+        <div className="dm-seat-cards">{player.playzone.slice(0,5).map(card => <button type="button" key={card.virtualId} onClick={() => onPreview(card.uid, card.name, card)} aria-label={`Inspect ${card.name}`}><img src={cardImageUrl(card.uid)} alt="" loading="lazy" /></button>)}{player.playzone.length > 5 && <span>+{player.playzone.length-5}</span>}</div>
       </div>)}
     </div>)}
   </section>;
+}
+
+function GraceCountdown({ deadline, remainingMs }: { deadline?: number; remainingMs?: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!deadline) return;
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [deadline]);
+  const secs = deadline
+    ? Math.max(0, Math.ceil((deadline - now) / 1000))
+    : Math.max(0, Math.ceil((remainingMs ?? 0) / 1000));
+  return <span>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>;
 }
 
 type ActiveEffect = BattleEffect & { id: number };
@@ -282,6 +303,7 @@ export function Duel({
   onLeaveDuel,
   onDuelFinished,
   onNewTurn,
+  onOpenSettings,
 }: DuelProps) {
   const [action, setAction] = useState<ActionMessage | null>(null);
   const [actionRevision, setActionRevision] = useState(0);
@@ -389,6 +411,15 @@ export function Duel({
     onChat: (data) => {
       setChatMessages((prev) => [...prev, { ...data, receivedAt: Date.now() }]);
     },
+    onChatHistory: (history) => {
+      const now = Date.now();
+      setChatMessages(
+        history.map((msg, idx) => ({
+          ...msg,
+          receivedAt: now - (history.length - idx) * 100,
+        })),
+      );
+    },
     onWarning: (data) => {
       setWarningMessage(data.message);
     },
@@ -478,18 +509,61 @@ export function Duel({
 
   const duelFinishedStatusText =
     duelFinishedCountdown !== null && duelFinishedCountdown > 0
-      ? `Redirecting in ${duelFinishedCountdown}...`
-      : "Redirecting...";
+      ? `Returning to room lobby in ${duelFinishedCountdown}...`
+      : "Returning to room lobby...";
 
   const isCompact = useCompactViewport();
   const [chatOpen, setChatOpen] = useState(false);
   useEffect(() => { if (!isCompact) setChatOpen(false); }, [isCompact]);
 
   const [previewCard, setPreviewCard] = useState<PreviewCard | null>(null);
+  const openCardPreview = useCallback(
+    (
+      imageId: string,
+      name: string,
+      card?: Pick<
+        CardState,
+        "hasPower" | "basePower" | "currentPower" | "attackingPower"
+      >,
+    ) => {
+      if (!imageId) return;
+      playCardPreviewSound();
+      setPreviewCard({
+        imageId,
+        name: name || "",
+        powerStats: card?.hasPower
+          ? {
+              hasPower: card.hasPower,
+              basePower: card.basePower,
+              currentPower: card.currentPower,
+              attackingPower: card.attackingPower,
+            }
+          : undefined,
+      });
+    },
+    [],
+  );
+  const [spectatorHandTab, setSpectatorHandTab] = useState(0);
   const [multiCardView, setMultiCardView] = useState<{
     cards: { imageId: string; name: string }[];
     title: string;
   } | null>(null);
+
+  const avatarByUsername = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!state) return map;
+    for (const p of [
+      state.me,
+      state.opponent,
+      state.teammate,
+      state.otherOpponent,
+    ]) {
+      if (p?.username && p.avatar) {
+        map.set(p.username.trim().toLowerCase(), p.avatar);
+      }
+    }
+    return map;
+  }, [state]);
 
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const selectedCard = useMemo<SelectedCard | null>(() => {
@@ -604,8 +678,12 @@ export function Duel({
     const targetZone = findDropZone(e.clientX, e.clientY);
     // If we have a dragStartPosition but no dragState, it's a click
     if (dragStartPosition && !dragState && state?.myTurn) {
-      playUiClick();
-      // Toggle selection: unselect if already selected, select if not
+      const willDeselect = selectedCardId === dragStartPosition.virtualId;
+      if (willDeselect) {
+        playCardDeselectSound();
+      } else {
+        playCardSelectSound();
+      }
       setSelectedCardId((prev) =>
         prev === dragStartPosition.virtualId
           ? null
@@ -801,7 +879,7 @@ export function Duel({
         >
           {selectedCard.name}
         </div>
-        <button className="dm-inspect" type="button" onClick={() => { playUiClick(); const c = [...state.me.hand, ...state.me.playzone].find(c => c.virtualId === selectedCard.virtualId); if (c) setPreviewCard({imageId:c.uid,name:c.name}); }} aria-label="Inspect selected card" title="Inspect selected card">ⓘ</button>
+        <button className="dm-inspect" type="button" onClick={() => { const c = [...state.me.hand, ...state.me.playzone].find(c => c.virtualId === selectedCard.virtualId); if (c) openCardPreview(c.uid, c.name, c); }} aria-label="Inspect selected card" title="Inspect selected card">ⓘ</button>
         {selectedCard.zone === "hand" && (
           <div className="dm-action-buttons">
             <div className="flex-1 min-w-0">
@@ -893,6 +971,7 @@ export function Duel({
 
   const renderPlayerBar = (player: PlayerState, mine: boolean) => (
     <div className={`dm-player-bar ${mine ? "dm-player-friendly" : "dm-player-enemy"} ${player.eliminated ? "dm-player-eliminated" : ""}`}>
+      <AvatarBadge avatarId={player.avatar} username={player.username} size={20} />
       <strong title={player.username}>{player.username}</strong>
       <span className="dm-player-side">{mine ? isSpectating ? "Team A" : "You" : "Enemy"}</span>
       {player.eliminated && <span className="dm-ko-badge">ELIMINATED</span>}
@@ -956,8 +1035,9 @@ export function Duel({
           manaCivsMap,
           combatRoleMap,
           inHand: zone === "hand",
+          showPower: field,
           onDragStart: handleCardDragStart,
-          onRightClick: (imageId, name) => setPreviewCard({imageId, name: name || ""}),
+          onRightClick: (imageId, name, cardObj) => openCardPreview(imageId, name || "", cardObj),
         })) : <span className="dm-empty">{field ? "No creatures" : zone === "hand" ? "No cards in hand" : "Empty"}</span>}
       </div></div>
       {localEffects.filter(e => e.kind !== "summon").slice(-2).map(e => {
@@ -1026,7 +1106,7 @@ export function Duel({
               : "dm-sidebar"
           }
         >
-          <div className="dm-brand"><span className="dm-brand-mark">◇</span><div><strong>DUEL MASTERS</strong><small>ARENA / V2.5</small></div></div>
+          <div className="dm-brand"><span className="dm-brand-mark">◇</span><div><strong>DUEL MASTERS</strong><small>ARENA / V2.8</small></div></div>
           {isCompact && (
             <div className="flex shrink-0 items-center justify-between">
               <span className="text-sm font-semibold">Chat</span>
@@ -1126,6 +1206,7 @@ export function Duel({
             <Chat
               messages={chatMessages}
               onSendMessage={sendChat}
+              avatarByUsername={avatarByUsername}
               resolveUser={resolveChatUser}
               renderUserTrigger={renderChatUserTrigger}
               blockedUsers={blockedChatUsers}
@@ -1161,17 +1242,55 @@ export function Duel({
                 <span className="dm-phase-wait">{state.me.eliminated ? "ELIMINATED · WATCHING" : "OPPONENT TURN"}</span>
               )}
             </div>
-            <TurnClock deadline={state.localTurnDeadline} />
+            <TurnClock
+              deadline={state.localTurnDeadline}
+              remainingMs={state.turnRemainingMs}
+              durationSeconds={state.turnDurationSeconds}
+              paused={state.turnPaused}
+              decisionDeadline={state.localDecisionDeadline}
+              decisionRemainingMs={state.decisionRemainingMs}
+              decisionPaused={state.decisionPaused}
+              decisionUsername={state.decisionUsername}
+              decisionSeat={state.decisionSeat}
+              seat={state.seat}
+            />
             <div className="dm-tools">
               {isCompact && <button type="button" className="dm-icon-button" aria-label="Open chat" title="Open chat" onClick={() => { playUiClick(); setChatOpen(true); }}>☰</button>}
               <button type="button" className="dm-icon-button" onClick={toggleSound} aria-label={muted ? "Unmute battle sounds" : "Mute battle sounds"} title={muted ? "Unmute battle sounds" : "Mute battle sounds"} aria-pressed={muted}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5z"/>{muted ? <path d="m16 9 6 6m0-6-6 6"/> : <><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 6a8 8 0 0 1 0 12"/></>}</svg>
               </button>
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  className="dm-icon-button"
+                  onClick={() => { playUiClick(); onOpenSettings(); }}
+                  aria-label="Open player settings"
+                  title="Settings"
+                >
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86.99 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </button>
+              )}
               {!isSpectating && !state.me.eliminated && <ForfeitButton onClick={() => { playUiClick(); setConfirmForfeit(true); }} />}
             </div>
           </header>
-          {opponentDisconnected && state.turnId && <div className="dm-clock-disconnect" role="status">A duelist disconnected. The turn clock continues.</div>}
-          <TeamArenaStrip state={state} activeEffectPlayers={activeEffectPlayers} onPreview={(uid, name) => setPreviewCard({imageId: uid, name})} />
+          {state.disconnectedPlayers && state.disconnectedPlayers.length > 0 && state.turnId ? (
+            <div className="dm-clock-disconnect" role="status">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                {state.disconnectedPlayers.map((dp) => (
+                  <span key={dp.seat} className="inline-flex items-center gap-1.5">
+                    <AvatarBadge avatarId={dp.avatar} username={dp.username} size={18} />
+                    <strong>{dp.username}</strong>
+                    <span>disconnected · grace</span>
+                    <GraceCountdown deadline={dp.localGraceDeadline} remainingMs={dp.remainingMs} />
+                  </span>
+                ))}
+                <span className="opacity-85">· Timers paused</span>
+              </div>
+            </div>
+          ) : opponentDisconnected && state.turnId ? (
+            <div className="dm-clock-disconnect" role="status">A duelist disconnected · Reconnect grace active.</div>
+          ) : null}
+          <TeamArenaStrip state={state} activeEffectPlayers={activeEffectPlayers} onPreview={(uid, name, card) => openCardPreview(uid, name, card)} />
           {state.teamDuel && state.otherOpponent && <div className="dm-enemy-switch">
             <span className="dm-eyebrow">Enemy board</span>
             {[state.opponent, state.otherOpponent].map((enemy, index) => (
@@ -1198,7 +1317,54 @@ export function Duel({
             {renderZone("myShieldzone", "Shields", state.me.shieldzone, state.me, false)}
             {renderZone("myManazone", "Mana", state.me.manazone, state.me, true)}
             {renderPlayerBar(state.me, true)}
-            {isSpectating ? <div className="dm-spectating">Spectator mode · Hidden hands remain private</div> : renderZone("hand", "Hand", state.me.hand, state.me, false)}
+            {isSpectating ? (() => {
+              const allPlayers = [state.me, state.teammate, state.opponent, state.otherOpponent].filter(Boolean) as PlayerState[];
+              if (!state.spectatorHandsVisible) {
+                return (
+                  <div className="dm-spectating">
+                    Spectator mode · Watch-only · Hands hidden by host setting
+                  </div>
+                );
+              }
+              const activePlayer = allPlayers[spectatorHandTab] ?? allPlayers[0];
+              return (
+                <section className="dm-spectator-hands" aria-label="Spectator hand view">
+                  <div className="dm-spectator-tabs">
+                    <span className="dm-eyebrow">Spectator View</span>
+                    {allPlayers.map((p, idx) => (
+                      <button
+                        key={p.username}
+                        type="button"
+                        aria-pressed={spectatorHandTab === idx}
+                        onClick={() => { playUiClick(); setSpectatorHandTab(idx); }}
+                      >
+                        <AvatarBadge avatarId={p.avatar} username={p.username} size={16} />
+                        <span>{p.username}</span>
+                        <b>{p.hand.length}</b>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="dm-zone-scroll custom-scrollbar">
+                    <div className="dm-zone-cards">
+                      {activePlayer && activePlayer.hand.length > 0 ? (
+                        activePlayer.hand.map((c) => (
+                          <Card
+                            key={c.virtualId}
+                            virtualId={c.virtualId}
+                            name={c.name}
+                            imageId={c.uid}
+                            inHand
+                            onRightClick={() => openCardPreview(c.uid, c.name, c)}
+                          />
+                        ))
+                      ) : (
+                        <span className="dm-empty">No cards in hand</span>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              );
+            })() : renderZone("hand", "Hand", state.me.hand, state.me, false)}
           </div>
           {isCompact && !isSpectating && <div className="dm-bottom">{renderControls(true)}</div>}
           <div className="dm-effect-feed" aria-live="polite" aria-atomic="false">
@@ -1248,13 +1414,23 @@ export function Duel({
             <span className="dm-result-crest" aria-hidden="true">
               {isSpectating ? "◇" : viewerIsWinner ? "★" : "✕"}
             </span>
-            <div>
-              <div className="text-xs font-bold uppercase tracking-[0.16em] opacity-80">
-                {isSpectating ? "Match Complete" : viewerIsWinner ? "Match Victory" : "Match Defeat"}
+            <div className="flex items-center gap-2.5">
+              {duelFinished?.winner && (
+                <AvatarBadge
+                  avatarId={duelFinished.winner.avatar}
+                  username={duelFinished.winner.username}
+                  size={36}
+                  ring
+                />
+              )}
+              <div>
+                <div className="text-xs font-bold uppercase tracking-[0.16em] opacity-80">
+                  {isSpectating ? "Match Complete" : viewerIsWinner ? "Match Victory" : "Match Defeat"}
+                </div>
+                <p className="mt-0.5 text-lg font-bold tracking-tight text-white">
+                  {duelFinishedWinner} won the duel
+                </p>
               </div>
-              <p className="mt-0.5 text-lg font-bold tracking-tight text-white">
-                {duelFinishedWinner} won the duel
-              </p>
             </div>
           </div>
 
@@ -1280,7 +1456,7 @@ export function Duel({
             {onDuelFinished && duelFinished && (
               <div className="shrink-0">
                 <Button onClick={() => onDuelFinished(duelFinished)}>
-                  Return to lobby
+                  Return to Room Lobby
                 </Button>
               </div>
             )}
@@ -1361,6 +1537,7 @@ export function Duel({
         visible={!!previewCard}
         imageId={previewCard?.imageId || null}
         name={previewCard?.name || null}
+        powerStats={previewCard?.powerStats || null}
         onClose={() => setPreviewCard(null)}
       />
 
@@ -1370,7 +1547,7 @@ export function Duel({
         title={multiCardView?.title || ""}
         onClose={() => setMultiCardView(null)}
         onCardClick={(imageId, name) => {
-          setPreviewCard({ imageId, name });
+          openCardPreview(imageId, name);
           setMultiCardView(null);
         }}
       />
@@ -1425,8 +1602,8 @@ export function Duel({
           onChoose={(answer) => sendAction({...answer, promptId: action.promptId})}
           onClose={() => sendAction({ cards: [], cancel: true, promptId: action.promptId })}
           onDismiss={() => setAction(null)}
-          onCardRightClick={(imageId, name) =>
-            setPreviewCard({ imageId, name: name || "" })
+          onCardRightClick={(imageId, name, card) =>
+            openCardPreview(imageId, name || "", card)
           }
         ></Action>
       )}
@@ -1439,6 +1616,7 @@ function CreateCard(
     interactable?: boolean;
     canAddToManazone?: boolean;
     flipped?: boolean;
+    showPower?: boolean;
     /** virtualId -> shield number, as sent by the server in the match state. */
     shieldMap?: Record<string, number>;
     selected?: (virtualId: string) => boolean;
@@ -1462,11 +1640,12 @@ function CreateCard(
       rotated: boolean,
       e: React.PointerEvent,
     ) => void;
-    onRightClick?: (imageId: string, name?: string) => void;
+    onRightClick?: (imageId: string, name?: string, card?: CardState) => void;
   } = {},
 ) {
   return (card: CardState | ShieldState) => {
     const name = "name" in card && card.name ? card.name : undefined;
+    const cardState = "name" in card ? (card as CardState) : undefined;
     const rotated = cardHasFlag(card.flags, TAPPED_FLAG);
     const isDragging = options.dragState?.virtualId === card.virtualId;
 
@@ -1484,6 +1663,11 @@ function CreateCard(
         inHand={options.inHand}
         rotated={rotated}
         number={options.shieldMap?.[card.virtualId]}
+        showPower={options.showPower}
+        hasPower={cardState?.hasPower}
+        basePower={cardState?.basePower}
+        currentPower={cardState?.currentPower}
+        attackingPower={cardState?.attackingPower}
         selected={options.selected ? options.selected(card.virtualId) : false}
         interactable={options.interactable}
         canAddToBattlezone={cardHasFlag(card.flags, PLAYABLE_FLAG)}
@@ -1509,7 +1693,7 @@ function CreateCard(
         }}
         onRightClick={() => {
           if (options.onRightClick && card.uid) {
-            options.onRightClick(card.uid, name);
+            options.onRightClick(card.uid, name, cardState);
           }
         }}
       ></Card>

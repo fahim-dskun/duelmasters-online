@@ -2,7 +2,7 @@
 
 ## Custom rules and game formats
 
-**Is this the official Duel Masters game?** No. This is an unofficial fan simulator. The rock-paper-scissors opening, 2v2 Team Combat rules and automatic 60-second turn limit are house rules for normal website-created rooms, not a statement of official tournament rules. See the [custom rules overview](README.md#custom-rules--differences-from-official-duel-masters).
+**Is this the official Duel Masters game?** No. This is an unofficial fan simulator. The rock-paper-scissors opening, 2v2 Team Combat rules, customizable turn limits (60s/90s/120s/Unlimited), 20s decision timer, and 120s disconnect grace are house rules for normal website-created rooms, not a statement of official tournament rules. See the [custom rules overview](README.md#custom-rules--differences-from-official-duel-masters).
 
 **Does the 2v2 representative take the first turn if they win?** Not necessarily. Rock-paper-scissors decides the starting team, whose first seat opens. The cycle is A1 → B1 → A2 → B2, or B1 → A2 → B2 → A1 when Team B wins.
 
@@ -24,9 +24,9 @@
 
 **How do public rooms work?** Enter your player name on the home page, then browse the 1v1 and 2v2 sections. Click Join and confirm your seat. Public rooms refresh about every four seconds and are hidden when full, started, empty or expired. All players must be on the same running server.
 
-**Are private rooms password protected?** No. Private rooms are unlisted; anyone with the room code or link can attempt to join an open seat. Private is the default.
+**Are private rooms password protected?** No. Private rooms are unlisted; anyone with the room code or link can attempt to join an open seat. Public is the default in V2.8; choose Private to keep a room unlisted.
 
-**Why is my public room missing?** Check whether it is full, started, empty, older than six hours, or hosted on another server. Refresh the list; if another player takes the last seat first, the normal room screen will show that the room is full. Closing a browser tab does not immediately free a seat: use Leave room.
+**Why is my public room missing?** Check whether it is full, started, empty, closed after 5 minutes of lobby inactivity, or hosted on another server. Refresh the list; if another player takes the last seat first, you can still join as a spectator when spectators are enabled. Closing a browser tab does not immediately free a seat: use Leave room.
 
 **Why did my player name or saved deck disappear after changing the tunnel URL?** Browser storage is scoped to the origin (scheme, host and port). Use a stable URL and the same browser profile; there is no cloud profile sync.
 
@@ -44,12 +44,12 @@
 
 **What if the site fails?** Check `/api/health`, Render build/runtime logs, and the GitHub Actions result. On an idle service allow time for cold start. For a missing room after restart, create another room. See [deployment guide](docs/DEPLOYMENT.md).
 
-## V2.5 opening and turn clocks
+## V2.8 opening, timers, disconnect grace & spectators
 
-**How is the first turn decided?** Rock-paper-scissors after all seats connect. In 2v2, both teammates have ten seconds to nominate one of their own seats; a sole or agreed vote wins, conflicting or missing votes are randomly resolved. The chosen representatives play; the winning team's first seat opens. Ties replay with the same representatives.
+**How is the first turn decided?** Rock-paper-scissors after all seats connect. In 2v2, teammates nominate a representative; conflicting or missing votes are resolved randomly. Picks stay secret until both sides lock, and full round-by-round results remain in the match log.
 
-**What if I don't choose?** The server fills missing nominations and moves at ten seconds. Locked moves are private until reveal. Refreshing does not reset the clock.
+**What if I don't choose?** The server fills missing nominations and RPS moves at ten seconds (`(auto)` in log). Main turn clocks default to 90s (`60s`, `90s`, `120s`, or `Unlimited`) and pause during active prompts/decisions while a separate 20-second decision timer runs. Unanswered optional prompts decline; required selections pick randomly among valid choices.
 
-**What if my turn runs out?** At 60 seconds the server rejects new turn actions and passes play after resolving in-flight effects. Optional prompts decline; required prompts use a server-provided default. A clock expiry overrides a card effect that blocks a voluntary end turn. The clock continues while disconnected.
+**What happens if a player disconnects?** Active matches pause the turn and decision clocks while counting down from each player's 120-second cumulative grace bank across reconnects. Reconnecting resumes play smoothly; running out of grace forfeits in 1v1 or eliminates only that player in 2v2.
 
 **Where is the fork?** [Project GitHub](https://github.com/fahim-dskun/duelmasters-online) (may not be accessible until published).
