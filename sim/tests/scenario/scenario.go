@@ -432,6 +432,7 @@ func (s *TestScenario) ActionUseTapAbility(player *match.PlayerReference, cardID
 			return nil
 		}
 		if header == "warn" {
+			_ = s.WaitForEventLoop()
 			return fmt.Errorf("the tap ability was rejected")
 		}
 	}

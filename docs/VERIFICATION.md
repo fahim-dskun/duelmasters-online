@@ -12,6 +12,11 @@
 | `.dev` Vite build | BLOCKED locally — `.dev/node_modules` not preinstalled in clean source tree |
 | Playwright Chromium & live Docker hosted smoke (`hosted-smoke.mjs`, `lobby-browser-smoke.py`, `arena-browser-smoke.py`) | NOT RUN locally — `python`/Playwright/Docker unavailable in this Windows shell (updated for V2.8; run in CI/Docker) |
 
+> **Note on recurring GitHub Actions `-race` failures after large updates:** GitHub Actions runs `go test -race ./...` on Linux (`CGO_ENABLED=1` with `gcc`), whereas local Windows builds without `gcc` skip `-race`. Whenever `BroadcastState`, `HandleFx`, `Denormalized`, or scenario helpers are touched:
+> 1. `Match.BroadcastState()` must precompute all `Denormalized()` / `GetPower()` / `HandleFx()` snapshots (for both players and spectators) *before* sending any `state_update` on any socket, so woken test goroutines cannot race with ongoing spectator/opponent state reads.
+> 2. `GetPowerEvent` handlers must never mutate state or persistent effects.
+> 3. Scenario helpers that return early on `"warn"` (such as rejected actions) must wait for `WaitForEventLoop()` before tests mutate `Player` state directly.
+
 ---
 
 # V2.5 verification — current source update

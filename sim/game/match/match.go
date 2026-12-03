@@ -1147,8 +1147,32 @@ func (m *Match) playerState(p *PlayerReference, revealHand bool) server.PlayerSt
 	return state
 }
 
+func playerStateFromCache(cache map[*PlayerReference]*server.PlayerState, p *PlayerReference, revealHand bool) server.PlayerState {
+	base := cache[p]
+	if base == nil {
+		return server.PlayerState{}
+	}
+	view := *base
+	if !revealHand {
+		view.Hand = []server.CardState{}
+	}
+	return view
+}
+
+func playerStatePtrFromCache(cache map[*PlayerReference]*server.PlayerState, p *PlayerReference, revealHand bool) *server.PlayerState {
+	if p == nil || cache[p] == nil {
+		return nil
+	}
+	view := playerStateFromCache(cache, p, revealHand)
+	return &view
+}
+
 // No player's hidden hand is sent to their teammate or opponents. Spectators
 // see hands only when SpectatorRevealHands is enabled for the room.
+//
+// All PlayerState snapshots (including Denormalized -> GetPower -> HandleFx)
+// MUST be built before sending any WebSocket state_update so tests or callers
+// waking on the first message never race with subsequent state reads.
 func (m *Match) BroadcastState() {
 	refs := m.allPlayers()
 	if len(refs) < 2 {
@@ -1165,6 +1189,33 @@ func (m *Match) BroadcastState() {
 	disconnected := m.disconnectedPlayersLocked(now)
 	m.joinMu.Unlock()
 
+	specs := m.spectators.Iter()
+	hasSpectators := false
+	for _, spec := range specs {
+		if spec.Socket != nil {
+			hasSpectators = true
+			break
+		}
+	}
+
+	rawStates := make(map[*PlayerReference]*server.PlayerState, len(refs))
+	for _, p := range refs {
+		if p == nil || p.Player == nil {
+			continue
+		}
+		st := *p.Player.Denormalized()
+		st.Username = p.Username
+		st.Avatar = p.Avatar
+		st.Color = p.Color
+		rawStates[p] = &st
+	}
+
+	type stateDelivery struct {
+		sock *server.Socket
+		msg  *server.MatchStateMessage
+	}
+	deliveries := make([]stateDelivery, 0, len(refs)+len(specs))
+
 	for _, p := range refs {
 		if p.Socket == nil {
 			continue
@@ -1178,8 +1229,8 @@ func (m *Match) BroadcastState() {
 			HasAddedMana:        p.Player.HasChargedMana,
 			HasAttacked:         m.Turn == p.Player.Turn && isAttackStep,
 			CanChargeMana:       p.Player.CanChargeMana,
-			Me:                  m.playerState(p, true),
-			Opponent:            m.playerState(opponent, false),
+			Me:                  playerStateFromCache(rawStates, p, true),
+			Opponent:            playerStateFromCache(rawStates, opponent, false),
 			TeamDuel:            m.TeamDuel,
 			Seat:                p.Player.Turn,
 			ActiveSeat:          m.Turn,
@@ -1199,50 +1250,64 @@ func (m *Match) BroadcastState() {
 			TeamIndex:           m.teamForPlayer(p.Player),
 		}
 		if teammate := m.teammate(p.Player); teammate != nil {
-			state.Teammate = m.playerStatePointer(teammate, false)
+			state.Teammate = playerStatePtrFromCache(rawStates, teammate, false)
 			for _, candidate := range refs {
 				if candidate != opponent && candidate != p && candidate != teammate {
-					state.OtherOpponent = m.playerStatePointer(candidate, false)
+					state.OtherOpponent = playerStatePtrFromCache(rawStates, candidate, false)
 				}
 			}
 		}
-		p.Socket.Send(&server.MatchStateMessage{Header: "state_update", State: state})
+		deliveries = append(deliveries, stateDelivery{
+			sock: p.Socket,
+			msg:  &server.MatchStateMessage{Header: "state_update", State: state},
+		})
 	}
-	a := m.Teams[0].Players[0]
-	b := m.Teams[1].Players[0]
-	if a == nil || b == nil {
-		a, b = refs[0], refs[1]
-	}
-	revealSpectatorHands := m.SpectatorRevealHands
-	state := server.MatchState{
-		Spectator:             true,
-		SpectatorHandsVisible: revealSpectatorHands,
-		TeamDuel:              m.TeamDuel,
-		ActiveSeat:            m.Turn,
-		ActiveUsername:        activeUsername,
-		TurnDeadline:          snap.turnDeadline,
-		ServerNow:             snap.serverNow,
-		TurnID:                m.turnGeneration.Load(),
-		TurnDurationSeconds:   snap.turnDurationSeconds,
-		TurnRemainingMs:       snap.turnRemainingMs,
-		TurnPaused:            snap.turnPaused,
-		DecisionDeadline:      snap.decisionDeadline,
-		DecisionRemainingMs:   snap.decisionRemainingMs,
-		DecisionPaused:        snap.decisionPaused,
-		DecisionSeat:          snap.decisionSeat,
-		DecisionUsername:      snap.decisionUsername,
-		DisconnectedPlayers:   disconnected,
-		Me:                    m.playerState(a, revealSpectatorHands),
-		Opponent:              m.playerState(b, revealSpectatorHands),
-	}
-	if m.TeamDuel {
-		state.Teammate = m.playerStatePointer(m.Teams[0].Players[1], revealSpectatorHands)
-		state.OtherOpponent = m.playerStatePointer(m.Teams[1].Players[1], revealSpectatorHands)
-	}
-	for _, spectator := range m.spectators.Iter() {
-		if spectator.Socket != nil {
-			spectator.Socket.Send(&server.MatchStateMessage{Header: "state_update", State: state})
+
+	if hasSpectators {
+		a := m.Teams[0].Players[0]
+		b := m.Teams[1].Players[0]
+		if a == nil || b == nil {
+			a, b = refs[0], refs[1]
 		}
+		revealSpectatorHands := m.SpectatorRevealHands
+		specState := server.MatchState{
+			Spectator:             true,
+			SpectatorHandsVisible: revealSpectatorHands,
+			TeamDuel:              m.TeamDuel,
+			ActiveSeat:            m.Turn,
+			ActiveUsername:        activeUsername,
+			TurnDeadline:          snap.turnDeadline,
+			ServerNow:             snap.serverNow,
+			TurnID:                m.turnGeneration.Load(),
+			TurnDurationSeconds:   snap.turnDurationSeconds,
+			TurnRemainingMs:       snap.turnRemainingMs,
+			TurnPaused:            snap.turnPaused,
+			DecisionDeadline:      snap.decisionDeadline,
+			DecisionRemainingMs:   snap.decisionRemainingMs,
+			DecisionPaused:        snap.decisionPaused,
+			DecisionSeat:          snap.decisionSeat,
+			DecisionUsername:      snap.decisionUsername,
+			DisconnectedPlayers:   disconnected,
+			Me:                    playerStateFromCache(rawStates, a, revealSpectatorHands),
+			Opponent:              playerStateFromCache(rawStates, b, revealSpectatorHands),
+		}
+		if m.TeamDuel {
+			specState.Teammate = playerStatePtrFromCache(rawStates, m.Teams[0].Players[1], revealSpectatorHands)
+			specState.OtherOpponent = playerStatePtrFromCache(rawStates, m.Teams[1].Players[1], revealSpectatorHands)
+		}
+		specMsg := &server.MatchStateMessage{Header: "state_update", State: specState}
+		for _, spectator := range specs {
+			if spectator.Socket != nil {
+				deliveries = append(deliveries, stateDelivery{
+					sock: spectator.Socket,
+					msg:  specMsg,
+				})
+			}
+		}
+	}
+
+	for _, d := range deliveries {
+		d.sock.Send(d.msg)
 	}
 }
 

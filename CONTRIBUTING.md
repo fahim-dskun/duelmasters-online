@@ -8,6 +8,7 @@ All contributions are welcome, but please take a note of the following before su
 - If you're a new contributor working on new cards, please submit one pull request per card implementation. This is to avoid cases where a pull request becomes stale because the maintainer spots an issue with one of the cards, blocking all the other ones from being merged too.<br><br>For those comfortable with the codebase and with previous contributions, feel free to submit smaller batches of cards in your pull requests. You know who you are.
 - Please include a description in your PR explaining what it does and why
 - Write tests for any new cards or bugs you fix in `./sim/tests`
+- Before pushing large engine, match, scenario-test, or WebSocket updates, remember that GitHub Actions runs `go test -race ./...` on Linux. Keep `BroadcastState` snapshotting (all `Denormalized()`/`HandleFx()` calls) strictly before any `Socket.Send`, keep `GetPowerEvent` handlers read-only, and synchronize scenario helpers (`WaitForEventLoop()`) before direct `Player` mutations (see [AGENTS.md](AGENTS.md)).
 
 ---
 

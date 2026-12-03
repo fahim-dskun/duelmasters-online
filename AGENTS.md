@@ -138,6 +138,8 @@ Rules for all code:
 - Before waiting, prove there is a legal response path. Handle empty lists synchronously. Every cancellation, invalid selection, moved target, early return, match end, and disconnect path must leave action and wait UI state balanced.
 - Use `defer CloseAction`/`defer EndWait` where the existing helper pattern supports it. In manual loops, validate card count, membership, current zone, and optional cancellation before mutating state; warnings must continue the same loop without spawning another waiter.
 - Do not hold a mutex while sending, receiving, prompting, invoking `HandleFx`, or doing network I/O. These calls can block or re-enter engine code.
+- **Broadcast-before-send invariant (`BroadcastState`):** Snapshot ALL `Denormalized()`, `GetPower()`, `HandleFx()`, and match/player state slices for players (and spectators, when any spectator socket is attached) *before* calling `Socket.Send` on any connection. Test scenarios wake as soon as the first `state_update` is written to a player's `MockConnection` and immediately call direct helpers (`SpawnCard`, `MoveCard`, zone reads); any `Denormalized`/`HandleFx` work performed after the first `Socket.Send` races with the woken test goroutine and fails `go test -race ./...`.
+- **Scenario synchronization:** Any scenario helper returning on `"warn"` or rejecting an action (as well as tests calling `Player.SpawnCard` / `Player.MoveCard` right after async actions) must wait for the match event loop (`WaitForEventLoop()`) before mutating `Player` state directly, and `GetPowerEvent` handlers must stay strictly read-only.
 - Never receive from `Player.Action` directly. Read answers through `Player.NextAction`. Disposing a player closes `Action`, and receives from a closed channel immediately return zero values forever, so a loop that treats that value as merely invalid and retries spins a core for the lifetime of the process. `tests.TestNoRawActionChannelReceives` enforces this.
 - `NextAction` does not return when the match is disposed while it is waiting. It aborts by panicking, which unwinds every enclosing prompt, loop, and card handler, and the match event loop recovers it as an ordinary shutdown. This is deliberate: there is no honest value to return, a zero value is indistinguishable from the player declining, and an effect must not go on resolving for a game that no longer exists. Write prompt code as if an answer always arrives; do not handle the disposed case at the call site.
 - Do not call `recover` in `game/cards` or `game/fx`. It would swallow that abort and let the effect resolve against a disposed match. If code outside the engine ever needs a recover on the path from a prompt to the event loop, it must re-raise anything `match.IsMatchDisposed` reports. `tests.TestNoRecoverInEffectCode` enforces this.
@@ -183,7 +185,7 @@ go test ./tests/cards -run 'TestCardName' -count=1 -timeout 30s
 go test ./... -count=1 -timeout 120s
 ```
 
-For changes to actions, event scheduling, persistent effects, disposal, sockets, or goroutines, also run:
+For changes to actions, state broadcasting, event scheduling, persistent effects, disposal, sockets, scenario helpers, or goroutines, also run (CI runs this on Linux where CGO/`gcc` is available; Windows hosts without `gcc` cannot run `-race` locally, so large updates must be checked against GitHub Actions' `Verify game` `-race` job):
 
 ```text
 go test -race ./... -count=1 -timeout 180s
