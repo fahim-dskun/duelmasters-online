@@ -163,7 +163,7 @@ func (m *Match) logOpeningRoundLocked(o *openingState) {
 	}
 
 	if o.winner < 0 {
-		m.Chat("Server", fmt.Sprintf("RPS Round %d: %s chose %s vs %s chose %s — Tie! Rematch.", o.round, nameA, pickA, nameB, pickB))
+		m.Chat("Server", fmt.Sprintf("Opening RPS Round %d: %s chose %s vs %s chose %s — Tie! Rematch.", o.round, nameA, pickA, nameB, pickB))
 		return
 	}
 
@@ -182,10 +182,10 @@ func (m *Match) logOpeningRoundLocked(o *openingState) {
 		if o.winner == 1 {
 			winnerRepName = nameB
 		}
-		m.Chat("Server", fmt.Sprintf("RPS Round %d: %s chose %s vs %s chose %s — %s (%s) wins! %s takes the first turn.", o.round, nameA, pickA, nameB, pickB, winTeamLabel, winnerRepName, starterName))
+		m.Chat("Server", fmt.Sprintf("Opening RPS Round %d: %s chose %s vs %s chose %s — %s (%s) wins! %s takes the first turn.", o.round, nameA, pickA, nameB, pickB, winTeamLabel, winnerRepName, starterName))
 		return
 	}
-	m.Chat("Server", fmt.Sprintf("RPS Round %d: %s chose %s vs %s chose %s — %s wins and takes the first turn.", o.round, nameA, pickA, nameB, pickB, starterName))
+	m.Chat("Server", fmt.Sprintf("Opening RPS Round %d: %s chose %s vs %s chose %s — %s wins and takes the first turn.", o.round, nameA, pickA, nameB, pickB, starterName))
 }
 
 // Run on the sequential game loop; only authenticated opening messages are

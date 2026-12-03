@@ -1,6 +1,8 @@
 package match
 
 import (
+	"duel-masters/internal"
+	"strings"
 	"testing"
 	"time"
 )
@@ -76,5 +78,36 @@ func TestOpeningMoveAuthorizationAndDeadline(t *testing.T) {
 	solo := openingState{phase: "choose", round: 1, reps: [2]byte{1, 2}, deadline: now.Add(time.Second)}
 	if !solo.accept(2, false, "choose", 1, 0, "scissors", now) || solo.accept(3, false, "choose", 1, 0, "rock", now) {
 		t.Fatal("wrong solo seat mapping")
+	}
+}
+
+func TestLogOpeningRoundMessages(t *testing.T) {
+	m := &Match{
+		spectators: internal.NewConcurrentDictionary[Spectator](),
+		eventloop:  NewEventLoop(),
+	}
+	defer m.eventloop.stop()
+
+	p1 := NewPlayer(m, 1)
+	p2 := NewPlayer(m, 2)
+	m.Player1 = &PlayerReference{UID: "u1", Username: "Alice", Player: p1}
+	m.Player2 = &PlayerReference{UID: "u2", Username: "Bob", Player: p2}
+
+	tie := &openingState{round: 1, reps: [2]byte{1, 2}, picks: [2]string{"rock", "rock"}, winner: -1}
+	m.logOpeningRoundLocked(tie)
+
+	win := &openingState{round: 2, reps: [2]byte{1, 2}, picks: [2]string{"paper", "rock"}, autoPicked: [2]bool{false, true}, winner: 0}
+	m.logOpeningRoundLocked(win)
+
+	if len(m.chatHistory) != 2 {
+		t.Fatalf("expected 2 chat messages, got %d", len(m.chatHistory))
+	}
+	for i, msg := range m.chatHistory {
+		if !strings.Contains(msg.Message, "Opening RPS Round") {
+			t.Fatalf("chat message %d missing 'Opening RPS Round': %q", i, msg.Message)
+		}
+	}
+	if !strings.Contains(m.chatHistory[1].Message, "(auto-selected on timeout)") {
+		t.Fatalf("expected timeout note in round 2 message: %q", m.chatHistory[1].Message)
 	}
 }
