@@ -1,5 +1,19 @@
 # Frequently asked questions
 
+## V3.0 BETA: Accounts, Bots, Tutorial & Decks
+
+**Do I have to create an account to play?** No. Registration is completely optional. Selecting **Continue as Guest** lets you play multiplayer 1v1/2v2, vs Bot matches, Interactive Tutorial Mode, build/import/export decks, browse all 11 pre-made decks, spectate, and keep local match history/stats in your browser.
+
+**How are accounts secured and what if I forget my password?** Passwords must be at least 15 characters (supporting spaces, Unicode, and long passphrases) and are hashed with salted Argon2id. Sessions use hashed tokens stored in PostgreSQL and `HttpOnly`/`Secure`/`SameSite` cookies with CSRF protection. Because there is no email service, **single-use Recovery Codes** are generated at signup (and can be regenerated in Account Settings). Store them somewhere safe—if you lose both your password and every unused recovery code, the account cannot be recovered.
+
+**How do AI Bots work? Do they cheat or call paid APIs?** Bots run 100% locally inside the Go backend using rule-based **Beginner** and **Default** decision heuristics (zero external AI APIs). Bots receive a hidden-info-filtered `BotMatchView` that strips opponent hands, face-down shields, and unrevealed decks—identical to what a human player can legally see.
+
+**Do Tutorial matches or No Contest games affect my win rate?** No. Tutorial matches (`category: "tutorial"`), spectator sessions, and `"no_contest"` outcomes are excluded from lifetime statistics, and bot/tutorial matches skip external webhook notifications.
+
+**How does Clear Match History work?** Clearing match history removes the visible recent-match rows (capped at 10 newest-first entries) while **preserving** your lifetime categorized win/loss totals (`1v1 PvP`, `2v2 PvP`, `vs Bot (Beginner)`, `vs Bot (Default)`, etc.).
+
+**What happens if PostgreSQL / Neon is paused or unavailable?** Connection pools (`<= 5` connections, `MinConns: 0`) support Neon scale-to-zero cleanly with bounded retries and no background polling. If `DATABASE_URL` is unset or unreachable, the server falls back to in-memory/guest mode so duels and bots keep working without crashing.
+
 ## Custom rules and game formats
 
 **Is this the official Duel Masters game?** No. This is an unofficial fan simulator. The rock-paper-scissors opening, 2v2 Team Combat rules, customizable turn limits (60s/90s/120s/Unlimited), 20s decision timer, and 120s disconnect grace are house rules for normal website-created rooms, not a statement of official tournament rules. See the [custom rules overview](README.md#custom-rules--differences-from-official-duel-masters).
@@ -20,19 +34,19 @@
 
 **How do I update?** Edit and test locally, commit and push to GitHub. Render is set to deploy after CI checks pass. Avoid deploying during matches.
 
-**Where are my decks and player name saved?** In your current browser profile's `localStorage`, not in cookies, the HTTP cache, or a persistent server database. The selected deck and player name are sent to the server for gameplay and held in memory by default. An optional match-result webhook must remain disabled to avoid sending these match copies elsewhere. Clearing site data, changing profiles/devices or changing the site's URL origin can remove access to the saved library. See [privacy](PRIVACY.md).
+**Where are my decks and player name saved?** As a Guest, your profile, decks, volume, tutorial progress, stats, and recent history (last 10) live in browser `localStorage` scoped to the origin. If you create an optional account on a server with PostgreSQL enabled, your saved decks (up to 30), avatar, display name, tutorial progress, stats, and recent history sync securely on the server—and you can migrate guest browser data right after signup or login. See [privacy](PRIVACY.md).
 
 **How do public rooms work?** Enter your player name on the home page, then browse the 1v1 and 2v2 sections. Click Join and confirm your seat. Public rooms refresh about every four seconds and are hidden when full, started, empty or expired. All players must be on the same running server.
 
-**Are private rooms password protected?** No. Private rooms are unlisted; anyone with the room code or link can attempt to join an open seat. Public is the default in V2.8; choose Private to keep a room unlisted.
+**Are private rooms password protected?** No. Private rooms are unlisted; anyone with the room code or link can attempt to join an open seat. Public is the default; choose Private to keep a room unlisted.
 
 **Why is my public room missing?** Check whether it is full, started, empty, closed after 5 minutes of lobby inactivity, or hosted on another server. Refresh the list; if another player takes the last seat first, you can still join as a spectator when spectators are enabled. Closing a browser tab does not immediately free a seat: use Leave room.
 
-**Why did my player name or saved deck disappear after changing the tunnel URL?** Browser storage is scoped to the origin (scheme, host and port). Use a stable URL and the same browser profile; there is no cloud profile sync.
+**Why did my guest deck or name disappear after changing a local tunnel URL?** Browser storage (`localStorage`) is scoped to the exact origin (scheme, host, and port). Use a consistent URL/browser profile for guest play, or sign in with an optional account so decks, avatar, history, and tutorial progress sync across origins.
 
 **Where can I find the community?** The site's footer and [Discord invite](https://discord.gg/umEpkDB) link to the community. Discord is external and its own rules apply.
 
-**Who made the game?** Dskun maintains this fork of [Sindre Slungaard's original Duel Masters project](https://github.com/sindreslungaard/duel-masters), based on Shobu.io. Development relied substantially on AI tools including ChatGPT and OpenCode. It is unofficial; the upstream MIT license is retained.
+**Who made the game?** Dskun created and maintains this project ([Project GitHub](https://github.com/fahim-dskun/duelmasters-online)), forked from [Sindre Slungaard's Duel Masters project](https://github.com/sindreslungaard/duel-masters). It is unofficial; the upstream MIT license is retained.
 
 **Can I play a practice match alone?** Run `powershell -ExecutionPolicy Bypass -File scripts/dev.ps1` from the root; the harness is local-only, simulates four seats and a spectator, and uses a temporary signing secret. Never publish or tunnel it. Close any running game host first.
 
@@ -52,4 +66,4 @@
 
 **What happens if a player disconnects?** Active matches pause the turn and decision clocks while counting down from each player's 120-second cumulative grace bank across reconnects. Reconnecting resumes play smoothly; running out of grace forfeits in 1v1 or eliminates only that player in 2v2.
 
-**Where is the fork?** [Project GitHub](https://github.com/fahim-dskun/duelmasters-online) (may not be accessible until published).
+**Where are the source repository and live site?** Source code is on [GitHub](https://github.com/fahim-dskun/duelmasters-online), and the hosted build is live at [duel-masters-vt54.onrender.com](https://duel-masters-vt54.onrender.com).

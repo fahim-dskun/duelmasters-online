@@ -9,6 +9,9 @@ import {
   AvatarBadge,
   getBattleAudio,
   isBattleAudioMuted,
+  playBotAddSound,
+  playBotRemoveSound,
+  playBotStartSound,
   playUiClickSound,
   setBattleAudioMuted,
 } from "../../../packages/duel-interface";
@@ -29,6 +32,7 @@ import {
   formatTurnTimerShort,
   TURN_TIMER_OPTIONS,
   type CardInfo,
+  type PremadeDeckTemplate,
   type RoomSeat,
   type RoomView,
   type TurnTimerPreset,
@@ -48,24 +52,44 @@ function SeatCard({
   canTakeOpenSeat,
   canRequestSwap,
   hasPendingSwap,
+  isHost,
+  roomStarted,
+  maxPlayers,
+  templates,
   onTakeSeat,
   onRequestSwap,
+  onAddBot,
+  onUpdateBot,
+  onMoveBot,
+  onRemoveBot,
+  onKickSeat,
 }: {
   seat: RoomSeat;
   canTakeOpenSeat: boolean;
   canRequestSwap: boolean;
   hasPendingSwap: boolean;
+  isHost?: boolean;
+  roomStarted?: boolean;
+  maxPlayers?: number;
+  templates?: PremadeDeckTemplate[];
   onTakeSeat: (seatNumber: number) => void;
   onRequestSwap: (seatNumber: number) => void;
+  onAddBot?: (seatNumber: number, difficulty: "beginner" | "default") => void;
+  onUpdateBot?: (seatNumber: number, body: { difficulty?: string; deckId?: string }) => void;
+  onMoveBot?: (fromSeat: number, toSeat: number) => void;
+  onRemoveBot?: (seatNumber: number) => void;
+  onKickSeat?: (seatNumber: number, username?: string) => void;
 }) {
   return (
     <div
       className={`rounded-lg border px-3 py-2.5 transition-colors ${
         seat.isYou
           ? "border-[#00b8f0]/60 bg-[#00b8f0]/10"
-          : seat.occupied
-            ? "border-[#24364d] bg-[#0b1322]/80"
-            : "border-dashed border-[#24364d]/75 bg-[#060910]/40"
+          : seat.isBot
+            ? "border-sky-400/35 bg-sky-950/20"
+            : seat.occupied
+              ? "border-[#24364d] bg-[#0b1322]/80"
+              : "border-dashed border-[#24364d]/75 bg-[#060910]/40"
       }`}
     >
       <div className="flex items-center gap-2">
@@ -74,7 +98,7 @@ function SeatCard({
         </span>
         {seat.occupied && (
           <AvatarBadge
-            avatarId={seat.avatar}
+            avatarId={seat.isBot ? "duel-bot" : seat.avatar}
             username={seat.username}
             size={24}
           />
@@ -86,6 +110,11 @@ function SeatCard({
         >
           {seat.occupied ? seat.username : "Open seat"}
         </span>
+        {seat.isBot && (
+          <span className="rounded-full border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200">
+            {seat.botDifficulty === "beginner" ? "Bot · Beginner" : "Bot · AI"}
+          </span>
+        )}
         {seat.isHost && (
           <span className="rounded-full border border-[#e5bd65]/35 bg-[#e5bd65]/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#e5bd65]">
             Host
@@ -103,33 +132,121 @@ function SeatCard({
           {!seat.occupied ? (
             <span className="text-[#64748b]">Waiting for a player</span>
           ) : seat.ready ? (
-            <span className="text-emerald-300">● Ready</span>
+            <span className="text-emerald-300">
+              ● Ready{seat.deckName ? ` · ${seat.deckName}` : ""}
+            </span>
           ) : (
             <span className="text-[#e5bd65]">● Not ready / Deck</span>
           )}
         </div>
 
-        {!seat.occupied && canTakeOpenSeat && (
-          <button
-            type="button"
-            onClick={() => onTakeSeat(seat.seat)}
-            className="cursor-pointer rounded border border-[#38d5ff]/45 bg-[#00b8f0]/15 px-2 py-0.5 text-[10px] font-bold text-[#7dd3fc] hover:bg-[#00b8f0]/25"
-          >
-            Take Seat
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!seat.occupied && isHost && !roomStarted && onAddBot && (
+            <>
+              <button
+                type="button"
+                onClick={() => onAddBot(seat.seat, "beginner")}
+                className="cursor-pointer rounded border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-200 hover:bg-sky-500/25"
+              >
+                + Beginner Bot
+              </button>
+              <button
+                type="button"
+                onClick={() => onAddBot(seat.seat, "default")}
+                className="cursor-pointer rounded border border-indigo-400/40 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-200 hover:bg-indigo-500/25"
+              >
+                + AI Bot
+              </button>
+            </>
+          )}
 
-        {seat.occupied && !seat.isYou && canRequestSwap && (
-          <button
-            type="button"
-            disabled={hasPendingSwap}
-            onClick={() => onRequestSwap(seat.seat)}
-            className="cursor-pointer rounded border border-[#24364d] bg-[#101b2d] px-2 py-0.5 text-[10px] font-semibold text-[#cbd5e1] hover:border-[#38d5ff]/50 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            Swap
-          </button>
-        )}
+          {!seat.occupied && canTakeOpenSeat && (
+            <button
+              type="button"
+              onClick={() => onTakeSeat(seat.seat)}
+              className="cursor-pointer rounded border border-[#38d5ff]/45 bg-[#00b8f0]/15 px-2 py-0.5 text-[10px] font-bold text-[#7dd3fc] hover:bg-[#00b8f0]/25"
+            >
+              Take Seat
+            </button>
+          )}
+
+          {seat.occupied && !seat.isYou && !seat.isBot && canRequestSwap && (
+            <button
+              type="button"
+              disabled={hasPendingSwap}
+              onClick={() => onRequestSwap(seat.seat)}
+              className="cursor-pointer rounded border border-[#24364d] bg-[#101b2d] px-2 py-0.5 text-[10px] font-semibold text-[#cbd5e1] hover:border-[#38d5ff]/50 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Swap
+            </button>
+          )}
+
+          {seat.occupied && !seat.isYou && !seat.isBot && isHost && !roomStarted && onKickSeat && (
+            <button
+              type="button"
+              onClick={() => onKickSeat(seat.seat, seat.username)}
+              className="cursor-pointer rounded border border-red-400/40 bg-red-950/35 px-2 py-0.5 text-[10px] font-semibold text-red-200 hover:bg-red-900/50"
+            >
+              Kick
+            </button>
+          )}
+        </div>
       </div>
+
+      {seat.occupied && seat.isBot && isHost && !roomStarted && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-sky-400/15 pt-2 pl-8 text-[10px]">
+          <select
+            aria-label={`Bot difficulty for seat ${seat.seat}`}
+            value={seat.botDifficulty ?? "default"}
+            onChange={(e) => onUpdateBot?.(seat.seat, { difficulty: e.target.value })}
+            className="rounded border border-[#24364d] bg-[#060910] px-1.5 py-0.5 text-[#cbd5e1]"
+          >
+            <option value="beginner">Beginner AI</option>
+            <option value="default">Default AI</option>
+          </select>
+          {templates && templates.length > 0 && (
+            <select
+              aria-label={`Bot deck for seat ${seat.seat}`}
+              value={seat.botDeckId ?? "random"}
+              onChange={(e) => onUpdateBot?.(seat.seat, { deckId: e.target.value })}
+              className="max-w-[140px] truncate rounded border border-[#24364d] bg-[#060910] px-1.5 py-0.5 text-[#cbd5e1]"
+            >
+              <option value="random">Random Deck</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {(maxPlayers ?? 2) > 2 && onMoveBot && (
+            <select
+              aria-label={`Move bot from seat ${seat.seat}`}
+              value={seat.seat}
+              onChange={(e) => {
+                const nextSeat = Number(e.target.value);
+                if (nextSeat !== seat.seat) onMoveBot(seat.seat, nextSeat);
+              }}
+              className="rounded border border-[#24364d] bg-[#060910] px-1.5 py-0.5 text-[#cbd5e1]"
+            >
+              {[1, 2, 3, 4].slice(0, maxPlayers ?? 4).map((n) => (
+                <option key={n} value={n}>
+                  Seat {n}
+                </option>
+              ))}
+            </select>
+          )}
+          {onRemoveBot && (
+            <button
+              type="button"
+              onClick={() => onRemoveBot(seat.seat)}
+              className="ml-auto cursor-pointer rounded border border-red-400/40 bg-red-950/30 px-2 py-0.5 font-semibold text-red-200 hover:bg-red-900/50"
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -137,15 +254,28 @@ function SeatCard({
 function TeamSeatGrid({
   room,
   isMember,
+  templates,
   onTakeSeat,
   onRequestSwap,
+  onAddBot,
+  onUpdateBot,
+  onMoveBot,
+  onRemoveBot,
+  onKickSeat,
 }: {
   room: RoomView;
   isMember: boolean;
+  templates?: PremadeDeckTemplate[];
   onTakeSeat: (seatNumber: number) => void;
   onRequestSwap: (seatNumber: number) => void;
+  onAddBot?: (seatNumber: number, difficulty: "beginner" | "default") => void;
+  onUpdateBot?: (seatNumber: number, body: { difficulty?: string; deckId?: string }) => void;
+  onMoveBot?: (fromSeat: number, toSeat: number) => void;
+  onRemoveBot?: (seatNumber: number) => void;
+  onKickSeat?: (seatNumber: number, username?: string) => void;
 }) {
   const hasPendingSwap = Boolean(room.pendingSwap);
+  const maxPlayers = room.maxPlayers || (room.mode === "1v1" ? 2 : 4);
   if (room.mode === "1v1") {
     return (
       <div className="grid gap-3 sm:grid-cols-2">
@@ -170,8 +300,17 @@ function TeamSeatGrid({
               canTakeOpenSeat={isMember}
               canRequestSwap={isMember}
               hasPendingSwap={hasPendingSwap}
+              isHost={room.isHost}
+              roomStarted={room.started}
+              maxPlayers={maxPlayers}
+              templates={templates}
               onTakeSeat={onTakeSeat}
               onRequestSwap={onRequestSwap}
+              onAddBot={onAddBot}
+              onUpdateBot={onUpdateBot}
+              onMoveBot={onMoveBot}
+              onRemoveBot={onRemoveBot}
+              onKickSeat={onKickSeat}
             />
           </section>
         ))}
@@ -207,8 +346,17 @@ function TeamSeatGrid({
                   canTakeOpenSeat={isMember}
                   canRequestSwap={isMember}
                   hasPendingSwap={hasPendingSwap}
+                  isHost={room.isHost}
+                  roomStarted={room.started}
+                  maxPlayers={maxPlayers}
+                  templates={templates}
                   onTakeSeat={onTakeSeat}
                   onRequestSwap={onRequestSwap}
+                  onAddBot={onAddBot}
+                  onUpdateBot={onUpdateBot}
+                  onMoveBot={onMoveBot}
+                  onRemoveBot={onRemoveBot}
+                  onKickSeat={onKickSeat}
                 />
               ))}
           </div>
@@ -244,6 +392,7 @@ export function Room({ roomId, onHome }: RoomProps) {
   const [joinName, setJoinName] = useState(() => loadNickname());
   const [avatar, setAvatar] = useState(() => loadAvatar());
   const [cards, setCards] = useState<CardInfo[] | null>(null);
+  const [templates, setTemplates] = useState<PremadeDeckTemplate[]>([]);
   const [cardsError, setCardsError] = useState<string | null>(null);
   const [showBuilder, setShowBuilder] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -307,7 +456,7 @@ export function Room({ roomId, onHome }: RoomProps) {
         setRoom(next);
         setPollError(null);
         setLoading(false);
-        if (next.expired && next.closedReason) {
+        if ((next.expired && next.closedReason) || next.kicked) {
           clearSession(roomId);
           setSession(null);
         } else if (
@@ -352,6 +501,12 @@ export function Room({ roomId, onHome }: RoomProps) {
       .catch((err) => {
         if (!cancelled) setCardsError(errorMessage(err));
       });
+    api
+      .deckTemplates()
+      .then((list) => {
+        if (!cancelled) setTemplates(list);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -528,13 +683,104 @@ export function Room({ roomId, onHome }: RoomProps) {
 
   const handleStart = async () => {
     if (!session) return;
-    playUiClick();
+    playBotStartSound();
     setBusy(true);
     setError(null);
     try {
       const updated = await api.startRoom(roomId, session.token);
       setRoom(updated);
       setNotice("Match starting…");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddBot = async (seatNumber: number, difficulty: "beginner" | "default") => {
+    if (!session) return;
+    playBotAddSound();
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.addBot(roomId, session.token, {
+        seat: seatNumber,
+        difficulty,
+        deckId: "random",
+      });
+      setRoom(updated);
+      setNotice(`Added ${difficulty} Duel Bot to seat ${seatNumber}.`);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUpdateBot = async (
+    seatNumber: number,
+    body: { difficulty?: string; deckId?: string },
+  ) => {
+    if (!session) return;
+    playUiClick();
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.updateBot(roomId, session.token, seatNumber, body);
+      setRoom(updated);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleMoveBot = async (fromSeat: number, toSeat: number) => {
+    if (!session) return;
+    playUiClick();
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.moveBot(roomId, session.token, fromSeat, toSeat);
+      setRoom(updated);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveBot = async (seatNumber: number) => {
+    if (!session) return;
+    playBotRemoveSound();
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.removeBot(roomId, session.token, seatNumber);
+      setRoom(updated);
+      setNotice(`Removed bot from seat ${seatNumber}.`);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleKickMember = async (target: {
+    seat?: number;
+    username?: string;
+    role?: "player" | "spectator";
+  }) => {
+    if (!session) return;
+    const label = target.username ?? `Seat ${target.seat}`;
+    if (!window.confirm(`Remove ${label} from this room?`)) return;
+    playUiClick();
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.kickMember(roomId, session.token, target);
+      setRoom(updated);
+      setNotice(`${label} was removed from the room.`);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -648,16 +894,38 @@ export function Room({ roomId, onHome }: RoomProps) {
 
   if (room.started) {
     const mode = room.mode ?? "2v2";
+    const spectatorBar =
+      room.isHost && room.spectators.length > 0 && !watching ? (
+        <div className="fixed right-3 bottom-3 z-50 flex flex-wrap items-center gap-1.5 rounded-lg border border-[#24364d] bg-[#0b1322]/90 px-2.5 py-1.5 text-[11px] text-[#cbd5e1] shadow-xl backdrop-blur">
+          <span className="font-semibold text-[#e5bd65]">Spectators:</span>
+          {room.spectators.map((spec) => (
+            <button
+              key={spec.username}
+              type="button"
+              onClick={() =>
+                handleKickMember({ role: "spectator", username: spec.username })
+              }
+              title={`Remove spectator ${spec.username}`}
+              className="rounded border border-red-400/35 bg-red-950/30 px-1.5 py-0.5 text-[10px] text-red-200 hover:bg-red-900/50"
+            >
+              {spec.username} ✕
+            </button>
+          ))}
+        </div>
+      ) : null;
     if (session && (room.yourSeat > 0 || room.isSpectator) && !watching) {
       return (
-        <Game
-          roomId={room.id}
-          roomToken={session.token}
-          mode={mode}
-          spectator={Boolean(room.isSpectator)}
-          onBackToLobby={handleBackToLobby}
-          onHome={handleHome}
-        />
+        <>
+          <Game
+            roomId={room.id}
+            roomToken={session.token}
+            mode={mode}
+            spectator={Boolean(room.isSpectator)}
+            onBackToLobby={handleBackToLobby}
+            onHome={handleHome}
+          />
+          {spectatorBar}
+        </>
       );
     }
 
@@ -900,8 +1168,13 @@ export function Room({ roomId, onHome }: RoomProps) {
     .filter((seat) => seat.occupied && !seat.ready)
     .map((seat) => seat.username ?? "Player");
   const canStart =
-    room.isHost && room.playerCount === maxPlayers && notReadyPlayers.length === 0;
-  const openSeatsExist = room.playerCount < maxPlayers;
+    room.isHost &&
+    room.playerCount === maxPlayers &&
+    (room.humanCount ?? room.playerCount) >= 1 &&
+    notReadyPlayers.length === 0;
+  const openSeatsExist =
+    room.playerCount < maxPlayers ||
+    (Boolean(room.allowHumansReplaceBots) && (room.botCount ?? 0) > 0);
 
   return (
     <main className="dm-home-bg flex min-h-screen flex-col px-3 pt-5 pb-4 text-[#f0f4ff] sm:px-5 sm:pt-7">
@@ -923,8 +1196,11 @@ export function Room({ roomId, onHome }: RoomProps) {
               </span>
             </div>
             <p className="mt-0.5 text-xs text-[#94a3b8]">
-              {room.playerCount}/{maxPlayers} players · {room.spectatorCount}/
-              {room.maxSpectators} spectators ·{" "}
+              {room.playerCount}/{maxPlayers} seats
+              {(room.botCount ?? 0) > 0
+                ? ` (${room.humanCount ?? 0} human · ${room.botCount} bot)`
+                : ""}{" "}
+              · {room.spectatorCount}/{room.maxSpectators} spectators ·{" "}
               {room.isHost ? "You are the host" : room.isSpectator ? "Spectating" : "Lobby"}
             </p>
           </div>
@@ -1053,8 +1329,16 @@ export function Room({ roomId, onHome }: RoomProps) {
             <TeamSeatGrid
               room={room}
               isMember
+              templates={templates}
               onTakeSeat={(seatNum) => handleTakeSeat(seatNum)}
               onRequestSwap={(seatNum) => handleRequestSwap(seatNum)}
+              onAddBot={handleAddBot}
+              onUpdateBot={handleUpdateBot}
+              onMoveBot={handleMoveBot}
+              onRemoveBot={handleRemoveBot}
+              onKickSeat={(seatNum, uname) =>
+                handleKickMember({ seat: seatNum, username: uname, role: "player" })
+              }
             />
 
             <section className="dm-home-panel p-4">
@@ -1135,6 +1419,17 @@ export function Room({ roomId, onHome }: RoomProps) {
                           className="cursor-pointer rounded border border-[#24364d] px-1.5 py-0.5 text-[10px] text-[#94a3b8] hover:border-[#38d5ff] hover:text-[#f0f4ff]"
                         >
                           Swap
+                        </button>
+                      )}
+                      {!spec.isYou && room.isHost && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleKickMember({ role: "spectator", username: spec.username })
+                          }
+                          className="cursor-pointer rounded border border-red-400/40 bg-red-950/35 px-1.5 py-0.5 text-[10px] font-semibold text-red-200 hover:bg-red-900/50"
+                        >
+                          Kick
                         </button>
                       )}
                     </div>
@@ -1346,6 +1641,19 @@ export function Room({ roomId, onHome }: RoomProps) {
                         <span>Spectators see hands</span>
                       </label>
                     )}
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-[#cbd5e1]">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(room.allowHumansReplaceBots)}
+                        onChange={(e) =>
+                          handleUpdateSettings({
+                            allowHumansReplaceBots: e.target.checked,
+                          })
+                        }
+                        className="accent-[#38d5ff]"
+                      />
+                      <span>Humans replace bots on join</span>
+                    </label>
                   </div>
                 </div>
               </section>

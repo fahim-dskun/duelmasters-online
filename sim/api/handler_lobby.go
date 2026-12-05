@@ -16,26 +16,36 @@ import (
 )
 
 type createRoomRequest struct {
-	Username             string   `json:"username"`
-	Avatar               string   `json:"avatar"`
-	Deck                 []string `json:"deck"`
-	Mode                 string   `json:"mode"`
-	Public               *bool    `json:"public"`
-	TurnTimer            string   `json:"turnTimer"`
-	AllowSpectators      *bool    `json:"allowSpectators"`
-	SpectatorRevealHands *bool    `json:"spectatorRevealHands"`
-	MaxSpectators        *int     `json:"maxSpectators"`
+	Username               string   `json:"username"`
+	Avatar                 string   `json:"avatar"`
+	Deck                   []string `json:"deck"`
+	DeckName               string   `json:"deckName"`
+	Mode                   string   `json:"mode"`
+	Public                 *bool    `json:"public"`
+	TurnTimer              string   `json:"turnTimer"`
+	AllowSpectators        *bool    `json:"allowSpectators"`
+	SpectatorRevealHands   *bool    `json:"spectatorRevealHands"`
+	AllowHumansReplaceBots *bool    `json:"allowHumansReplaceBots"`
+	MaxSpectators          *int     `json:"maxSpectators"`
+	PlayVsBot              bool     `json:"playVsBot"`
+	BotDifficulty          string   `json:"botDifficulty"`
+	BotDeckID              string   `json:"botDeckId"`
+	BotTeammate            bool     `json:"botTeammate"`
+	BotSecondDifficulty    string   `json:"botSecondDifficulty"`
+	BotSecondDeckID        string   `json:"botSecondDeckId"`
 }
 
 type joinRoomRequest struct {
 	Username string   `json:"username"`
 	Avatar   string   `json:"avatar"`
 	Deck     []string `json:"deck"`
+	DeckName string   `json:"deckName"`
 	Spectate bool     `json:"spectate"`
 }
 
 type deckRequest struct {
-	Deck []string `json:"deck"`
+	Deck     []string `json:"deck"`
+	DeckName string   `json:"deckName"`
 }
 
 type readyRequest struct {
@@ -43,12 +53,13 @@ type readyRequest struct {
 }
 
 type roomSettingsRequest struct {
-	Public               *bool   `json:"public"`
-	Mode                 *string `json:"mode"`
-	TurnTimer            *string `json:"turnTimer"`
-	AllowSpectators      *bool   `json:"allowSpectators"`
-	SpectatorRevealHands *bool   `json:"spectatorRevealHands"`
-	MaxSpectators        *int    `json:"maxSpectators"`
+	Public                 *bool   `json:"public"`
+	Mode                   *string `json:"mode"`
+	TurnTimer              *string `json:"turnTimer"`
+	AllowSpectators        *bool   `json:"allowSpectators"`
+	SpectatorRevealHands   *bool   `json:"spectatorRevealHands"`
+	AllowHumansReplaceBots *bool   `json:"allowHumansReplaceBots"`
+	MaxSpectators          *int    `json:"maxSpectators"`
 }
 
 type profileRequest struct {
@@ -57,8 +68,9 @@ type profileRequest struct {
 }
 
 type takeSeatRequest struct {
-	Seat *int     `json:"seat"`
-	Deck []string `json:"deck"`
+	Seat     *int     `json:"seat"`
+	Deck     []string `json:"deck"`
+	DeckName string   `json:"deckName"`
 }
 
 type swapRequestBody struct {
@@ -137,10 +149,13 @@ func (api *API) createRoomHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Default room visibility to Public in V2.8 while preserving Private opt-out.
-	isPublic := true
+	isPublic := !body.PlayVsBot
 	if body.Public != nil {
 		isPublic = *body.Public
+	}
+	allowHumansReplaceBots := !body.PlayVsBot
+	if body.AllowHumansReplaceBots != nil {
+		allowHumansReplaceBots = *body.AllowHumansReplaceBots
 	}
 	allowSpectators := true
 	if body.AllowSpectators != nil {
@@ -159,22 +174,96 @@ func (api *API) createRoomHandler(w http.ResponseWriter, r *http.Request) {
 		maxSpectators = *body.MaxSpectators
 	}
 
+	if body.PlayVsBot && !api.botsEnabled() {
+		write(w, http.StatusServiceUnavailable, Json{"message": "Bot opponents are currently disabled"})
+		return
+	}
+
 	if _, err := jwtSecret(); err != nil {
 		write(w, http.StatusInternalServerError, Json{"message": "The server could not start a room"})
 		return
 	}
+
+	var accountID string
+	if acc, ok := api.optionalAuthenticatedUser(r); ok {
+		accountID = acc.ID
+	}
+	clientIP := getIPFromRequest(r, api.cfg)
+
+	api.lobby.mu.Lock()
+	api.lobby.pruneLocked(time.Now())
+	if len(api.lobby.rooms) >= api.cfg.MaxActiveRooms {
+		api.lobby.mu.Unlock()
+		write(w, http.StatusServiceUnavailable, Json{"message": "Server room capacity reached; please try again shortly"})
+		return
+	}
+	if api.lobby.roomsForIPLocked(clientIP) >= api.cfg.MaxRoomsPerSession {
+		api.lobby.mu.Unlock()
+		write(w, http.StatusTooManyRequests, Json{"message": "You have too many active rooms open already"})
+		return
+	}
+	if body.PlayVsBot && api.lobby.totalActiveBotsLocked() >= api.cfg.MaxActiveBots {
+		api.lobby.mu.Unlock()
+		write(w, http.StatusServiceUnavailable, Json{"message": "Server bot capacity reached; try again shortly"})
+		return
+	}
+	api.lobby.mu.Unlock()
+
 	room, seat := api.lobby.createWithOptions(createRoomOptions{
-		Username:             username,
-		Avatar:               body.Avatar,
-		Deck:                 body.Deck,
-		Mode:                 mode,
-		Public:               isPublic,
-		TurnTimer:            timerPreset,
-		TurnDuration:         timerDur,
-		AllowSpectators:      allowSpectators,
-		SpectatorRevealHands: revealHands,
-		MaxSpectators:        maxSpectators,
+		AccountID:              accountID,
+		CreatorIP:              clientIP,
+		Username:               username,
+		Avatar:                 body.Avatar,
+		Deck:                   body.Deck,
+		DeckName:               body.DeckName,
+		Mode:                   mode,
+		Public:                 isPublic,
+		TurnTimer:              timerPreset,
+		TurnDuration:           timerDur,
+		AllowSpectators:        allowSpectators,
+		SpectatorRevealHands:   revealHands,
+		AllowHumansReplaceBots: allowHumansReplaceBots,
+		MaxSpectators:          maxSpectators,
 	})
+
+	if body.PlayVsBot {
+		now := time.Now()
+		api.lobby.mu.Lock()
+		if mode == roomMode1v1 {
+			if _, status, err := api.lobby.addBotToRoomLocked(room, 1, body.BotDifficulty, body.BotDeckID, "", now); err != nil {
+				delete(api.lobby.rooms, room.ID)
+				api.lobby.mu.Unlock()
+				write(w, status, Json{"message": err.Error()})
+				return
+			}
+		} else {
+			for _, spec := range []struct {
+				seatIdx int
+				diff    string
+				deckID  string
+			}{
+				{2, body.BotDifficulty, body.BotDeckID},
+				{3, firstNonEmpty(body.BotSecondDifficulty, body.BotDifficulty), firstNonEmpty(body.BotSecondDeckID, body.BotDeckID)},
+			} {
+				if _, status, err := api.lobby.addBotToRoomLocked(room, spec.seatIdx, spec.diff, spec.deckID, "", now); err != nil {
+					delete(api.lobby.rooms, room.ID)
+					api.lobby.mu.Unlock()
+					write(w, status, Json{"message": err.Error()})
+					return
+				}
+			}
+			if body.BotTeammate {
+				if _, status, err := api.lobby.addBotToRoomLocked(room, 1, body.BotDifficulty, "random", "Ally Bot", now); err != nil {
+					delete(api.lobby.rooms, room.ID)
+					api.lobby.mu.Unlock()
+					write(w, status, Json{"message": err.Error()})
+					return
+				}
+			}
+		}
+		api.lobby.mu.Unlock()
+	}
+
 	token, err := signLobbyToken(room.ID, seat.UID, seat.Username, seat.Avatar)
 	if err != nil {
 		logrus.Errorf("Could not sign a room token: %v", err)
@@ -223,6 +312,11 @@ func (api *API) joinRoomHandler(w http.ResponseWriter, r *http.Request) {
 				write(w, http.StatusNotFound, Json{"message": "That room no longer exists"})
 				return
 			}
+			if kickedMsg := room.KickedNotices[session.ID]; kickedMsg != "" {
+				api.lobby.mu.Unlock()
+				write(w, http.StatusForbidden, Json{"message": kickedMsg, "kicked": true})
+				return
+			}
 			seatIndex := findSeat(room, session.ID)
 			if seatIndex >= 0 {
 				if body.Spectate {
@@ -238,6 +332,9 @@ func (api *API) joinRoomHandler(w http.ResponseWriter, r *http.Request) {
 							return
 						}
 						room.Seats[seatIndex].Deck = cloneDeck(body.Deck)
+						if strings.TrimSpace(body.DeckName) != "" {
+							room.Seats[seatIndex].DeckName = strings.TrimSpace(body.DeckName)
+						}
 						room.Seats[seatIndex].Ready = len(room.Seats[seatIndex].Deck) == roomDeckSize
 						api.lobby.touchRoomLocked(room, now)
 					}
@@ -290,6 +387,11 @@ func (api *API) joinRoomHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var accountID string
+	if acc, ok := api.optionalAuthenticatedUser(r); ok {
+		accountID = acc.ID
+	}
+
 	api.lobby.mu.Lock()
 	defer api.lobby.mu.Unlock()
 
@@ -301,6 +403,10 @@ func (api *API) joinRoomHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		write(w, http.StatusNotFound, Json{"message": "That room no longer exists"})
+		return
+	}
+	if accountID != "" && room.RevokedAccounts != nil && !room.RevokedAccounts[accountID].IsZero() {
+		write(w, http.StatusForbidden, Json{"message": "You were removed from this room by the host.", "kicked": true})
 		return
 	}
 	if nameInRoom(room, username, "") {
@@ -319,11 +425,12 @@ func (api *API) joinRoomHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		spec := &lobbySpectator{
-			UID:      "spec-" + randomID(),
-			Username: username,
-			Avatar:   avatar,
-			LastDeck: cloneDeck(body.Deck),
-			JoinedAt: now,
+			UID:       "spec-" + randomID(),
+			AccountID: accountID,
+			Username:  username,
+			Avatar:    avatar,
+			LastDeck:  cloneDeck(body.Deck),
+			JoinedAt:  now,
 		}
 		room.Spectators = append(room.Spectators, spec)
 		if !room.Started {
@@ -344,10 +451,6 @@ func (api *API) joinRoomHandler(w http.ResponseWriter, r *http.Request) {
 		write(w, http.StatusConflict, Json{"message": "That match has already started"})
 		return
 	}
-	if occupiedSeats(room) >= room.maxPlayers() {
-		write(w, http.StatusConflict, Json{"message": "That room is already full"})
-		return
-	}
 
 	seatIndex := -1
 	for i := 0; i < room.maxPlayers(); i++ {
@@ -356,18 +459,28 @@ func (api *API) joinRoomHandler(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+	if seatIndex < 0 && room.AllowHumansReplaceBots {
+		for i := 0; i < room.maxPlayers(); i++ {
+			if room.Seats[i] != nil && room.Seats[i].IsBot {
+				seatIndex = i
+				break
+			}
+		}
+	}
 	if seatIndex < 0 {
 		write(w, http.StatusConflict, Json{"message": "That room is already full"})
 		return
 	}
 
 	seat := &lobbySeat{
-		UID:      "u-" + randomID(),
-		Username: username,
-		Avatar:   avatar,
-		Deck:     cloneDeck(body.Deck),
-		Ready:    len(body.Deck) == roomDeckSize,
-		JoinedAt: now,
+		UID:       "u-" + randomID(),
+		AccountID: accountID,
+		Username:  username,
+		Avatar:    avatar,
+		Deck:      cloneDeck(body.Deck),
+		DeckName:  strings.TrimSpace(body.DeckName),
+		Ready:     len(body.Deck) == roomDeckSize,
+		JoinedAt:  now,
 	}
 	room.Seats[seatIndex] = seat
 	api.lobby.touchRoomLocked(room, now)
@@ -410,6 +523,19 @@ func (api *API) getRoomHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		write(w, http.StatusNotFound, Json{"message": "That room no longer exists"})
+		return
+	}
+	if viewerID != "" && room.KickedNotices != nil && room.KickedNotices[viewerID] != "" {
+		kickedMsg := room.KickedNotices[viewerID]
+		api.lobby.mu.Unlock()
+		write(w, http.StatusOK, lobbyRoomView{
+			ID:           roomID,
+			Expired:      true,
+			Kicked:       true,
+			ClosedReason: kickedMsg,
+			Seats:        []lobbySeatView{},
+			Spectators:   []lobbySpectatorView{},
+		})
 		return
 	}
 	view := api.lobby.viewLocked(room, viewerID)
@@ -456,6 +582,9 @@ func (api *API) updateDeckHandler(w http.ResponseWriter, r *http.Request) {
 	seatIndex := findSeat(room, session.ID)
 	if seatIndex >= 0 {
 		room.Seats[seatIndex].Deck = cloneDeck(body.Deck)
+		if strings.TrimSpace(body.DeckName) != "" {
+			room.Seats[seatIndex].DeckName = strings.TrimSpace(body.DeckName)
+		}
 		room.Seats[seatIndex].Ready = true
 		api.lobby.touchRoomLocked(room, now)
 		view := api.lobby.viewLocked(room, session.ID)
@@ -580,6 +709,9 @@ func (api *API) updateSettingsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.SpectatorRevealHands != nil {
 		room.SpectatorRevealHands = *body.SpectatorRevealHands
+	}
+	if body.AllowHumansReplaceBots != nil {
+		room.AllowHumansReplaceBots = *body.AllowHumansReplaceBots
 	}
 	if body.MaxSpectators != nil {
 		if *body.MaxSpectators < 1 || *body.MaxSpectators > maxAllowedSpectators {
@@ -777,7 +909,7 @@ func (api *API) takeSeatHandler(w http.ResponseWriter, r *http.Request) {
 			write(w, http.StatusBadRequest, Json{"message": "Invalid seat number"})
 			return
 		}
-		if room.Seats[requested] != nil {
+		if room.Seats[requested] != nil && (!room.Seats[requested].IsBot || !room.AllowHumansReplaceBots) {
 			write(w, http.StatusConflict, Json{"message": "That seat is already occupied; send a swap request instead"})
 			return
 		}
@@ -787,6 +919,14 @@ func (api *API) takeSeatHandler(w http.ResponseWriter, r *http.Request) {
 			if room.Seats[i] == nil {
 				targetIndex = i
 				break
+			}
+		}
+		if targetIndex < 0 && room.AllowHumansReplaceBots {
+			for i := 0; i < maxPlayers; i++ {
+				if room.Seats[i] != nil && room.Seats[i].IsBot {
+					targetIndex = i
+					break
+				}
 			}
 		}
 		if targetIndex < 0 {
@@ -800,6 +940,9 @@ func (api *API) takeSeatHandler(w http.ResponseWriter, r *http.Request) {
 		if len(body.Deck) > 0 {
 			seat.Deck = cloneDeck(body.Deck)
 			seat.Ready = true
+		}
+		if strings.TrimSpace(body.DeckName) != "" {
+			seat.DeckName = strings.TrimSpace(body.DeckName)
 		}
 		if curSeat != targetIndex {
 			room.Seats[targetIndex] = seat
@@ -823,12 +966,14 @@ func (api *API) takeSeatHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	room.Spectators = append(room.Spectators[:specIndex], room.Spectators[specIndex+1:]...)
 	room.Seats[targetIndex] = &lobbySeat{
-		UID:      spec.UID,
-		Username: spec.Username,
-		Avatar:   spec.Avatar,
-		Deck:     deck,
-		Ready:    len(deck) == roomDeckSize,
-		JoinedAt: now,
+		UID:       spec.UID,
+		AccountID: spec.AccountID,
+		Username:  spec.Username,
+		Avatar:    spec.Avatar,
+		Deck:      deck,
+		DeckName:  strings.TrimSpace(body.DeckName),
+		Ready:     len(deck) == roomDeckSize,
+		JoinedAt:  now,
 	}
 	clearPendingSwapForUID(room, session.ID)
 	api.lobby.touchRoomLocked(room, now)
@@ -1070,7 +1215,7 @@ func (api *API) leaveRoomHandler(w http.ResponseWriter, r *http.Request) {
 	if room.HostID == session.ID {
 		promoteHostLocked(room)
 	}
-	if occupiedSeats(room) == 0 && len(room.Spectators) == 0 {
+	if occupiedHumanSeats(room) == 0 && len(room.Spectators) == 0 {
 		delete(api.lobby.rooms, roomID)
 	} else {
 		api.lobby.touchRoomLocked(room, now)
@@ -1113,6 +1258,28 @@ func (api *API) startRoomHandler(w http.ResponseWriter, r *http.Request) {
 		write(w, http.StatusConflict, Json{"message": notEnoughMsg})
 		return
 	}
+	if occupiedHumanSeats(room) == 0 {
+		write(w, http.StatusConflict, Json{"message": "At least one human player must be seated to start the match"})
+		return
+	}
+	activeMatches := api.matchSystem.Matches.Iter()
+	if len(activeMatches) >= api.cfg.MaxActiveMatches {
+		write(w, http.StatusServiceUnavailable, Json{"message": "Server match capacity reached; please try again shortly"})
+		return
+	}
+	botsInRoom, _ := roomBotSummary(room)
+	if botsInRoom > 0 {
+		activeBotMatches := 0
+		for _, am := range activeMatches {
+			if am.HasBots() {
+				activeBotMatches++
+			}
+		}
+		if activeBotMatches >= api.cfg.MaxConcurrentBotMatches {
+			write(w, http.StatusServiceUnavailable, Json{"message": "Bot match capacity reached; please try again shortly"})
+			return
+		}
+	}
 
 	seats := [4]match.SeatConfig{}
 	for i := 0; i < maxPlayers; i++ {
@@ -1125,15 +1292,19 @@ func (api *API) startRoomHandler(w http.ResponseWriter, r *http.Request) {
 			write(w, http.StatusConflict, Json{"message": seat.Username + " is not ready: " + err.Error()})
 			return
 		}
-		if !seat.Ready {
+		if !seat.IsBot && !seat.Ready {
 			write(w, http.StatusConflict, Json{"message": seat.Username + " has not marked ready yet"})
 			return
 		}
 		seats[i] = match.SeatConfig{
-			UID:      seat.UID,
-			Username: seat.Username,
-			Avatar:   seat.Avatar,
-			Deck:     cloneDeck(seat.Deck),
+			UID:           seat.UID,
+			AccountID:     seat.AccountID,
+			Username:      seat.Username,
+			Avatar:        seat.Avatar,
+			Deck:          cloneDeck(seat.Deck),
+			DeckName:      seat.DeckName,
+			IsBot:         seat.IsBot,
+			BotDifficulty: seat.BotDifficulty,
 		}
 	}
 
@@ -1153,7 +1324,15 @@ func (api *API) startRoomHandler(w http.ResponseWriter, r *http.Request) {
 			"",
 		)
 		m.Seats[0].Avatar = seats[0].Avatar
+		m.Seats[0].AccountID = seats[0].AccountID
+		m.Seats[0].DeckName = seats[0].DeckName
+		m.Seats[0].IsBot = seats[0].IsBot
+		m.Seats[0].BotDifficulty = seats[0].BotDifficulty
 		m.Seats[2].Avatar = seats[1].Avatar
+		m.Seats[2].AccountID = seats[1].AccountID
+		m.Seats[2].DeckName = seats[1].DeckName
+		m.Seats[2].IsBot = seats[1].IsBot
+		m.Seats[2].BotDifficulty = seats[1].BotDifficulty
 	} else {
 		m = api.matchSystem.NewTeamMatch(
 			room.Name,
@@ -1176,6 +1355,11 @@ func (api *API) startRoomHandler(w http.ResponseWriter, r *http.Request) {
 	m.SetOnMatchEnded(func(matchID string) {
 		api.lobby.resetAfterMatch(roomID, matchID)
 	})
+	if m.HasBots() {
+		delayMin, delayMax := api.botDelayRange()
+		m.SetBotConfig(delayMin, delayMax, 0)
+		m.InitializeBots()
+	}
 
 	room.Started = true
 	room.MatchID = m.ID
@@ -1335,18 +1519,22 @@ func (api *API) spectateRoomHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api *API) healthHandler(w http.ResponseWriter, r *http.Request) {
+	setNoStoreHeaders(w)
 	api.lobby.mu.Lock()
 	api.lobby.pruneLocked(time.Now())
 	roomCount := len(api.lobby.rooms)
 	api.lobby.mu.Unlock()
 
 	write(w, http.StatusOK, Json{
-		"status":   "ok",
-		"version":  "2.8",
-		"localDev": os.Getenv("local_dev") == "true",
-		"webReady": hasRealWebBuild(),
-		"cards":    len(GetCache()),
-		"rooms":    roomCount,
-		"time":     time.Now().Unix(),
+		"status":         "ok",
+		"appName":        internal.AppName,
+		"version":        internal.Version,
+		"displayVersion": internal.DisplayVersion,
+		"authEnabled":    api.cfg.AuthEnabled,
+		"localDev":       os.Getenv("local_dev") == "true",
+		"webReady":       hasRealWebBuild(),
+		"cards":          len(GetCache()),
+		"rooms":          roomCount,
+		"time":           time.Now().Unix(),
 	})
 }

@@ -23,9 +23,9 @@ func TestV28RoomDefaultsTimersSpectatorsSwapsReplayAndCleanup(t *testing.T) {
 	t.Setenv("secret", "v28-comprehensive-test-signing-secret")
 	api := New(match.NewSystem())
 
-	// 1. Health reports 2.8.
+	// 1. Health reports 3.0.0-beta.1.
 	hr := lobbyRequest(t, api.healthHandler, http.MethodGet, "/api/health", nil, "", "10.1.0.1", "")
-	if hr.Code != http.StatusOK || !strings.Contains(hr.Body.String(), `"version":"2.8"`) {
+	if hr.Code != http.StatusOK || !strings.Contains(hr.Body.String(), `"version":"3.0.0-beta.1"`) {
 		t.Fatalf("unexpected health response: %d %s", hr.Code, hr.Body.String())
 	}
 

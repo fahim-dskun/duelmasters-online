@@ -72,6 +72,7 @@ interface UseDuelOptions {
   hostUrl: string;
   onBattleEffect?: (effect: BattleEffect) => void;
   onSoundCue?: (cue: BattleSoundCue) => void;
+  onStateChange?: (state: MatchState) => void;
   onActionMessage?: (message: ActionMessage) => void;
   onActionError?: (message: ActionWarningMessage) => void;
   onActionClose?: () => void;
@@ -90,6 +91,7 @@ export function useDuel({
   hostUrl,
   onBattleEffect,
   onSoundCue,
+  onStateChange,
   onActionMessage,
   onActionError,
   onActionClose,
@@ -103,6 +105,8 @@ export function useDuel({
   effectRef.current = onBattleEffect;
   const soundRef = useRef(onSoundCue);
   soundRef.current = onSoundCue;
+  const stateChangeRef = useRef(onStateChange);
+  stateChangeRef.current = onStateChange;
   const chatHistoryRef = useRef(onChatHistory);
   chatHistoryRef.current = onChatHistory;
   const [connected, setConnected] = useState(false);
@@ -278,6 +282,7 @@ export function useDuel({
               }
               previousState = next;
               setState(next);
+              stateChangeRef.current?.(next);
               break;
             }
             case "battle_event": {
@@ -336,6 +341,8 @@ export function useDuel({
                   decisionPaused: msg.decisionPaused,
                   decisionSeat: msg.decisionSeat,
                   decisionUsername: msg.decisionUsername,
+                  botThinkingSeat: msg.botThinkingSeat,
+                  botThinkingName: msg.botThinkingName,
                   disconnectedPlayers: msg.disconnectedPlayers,
                 });
                 previousState = merged;

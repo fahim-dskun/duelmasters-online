@@ -58,18 +58,20 @@ type ShieldState struct {
 
 // PlayerState stores information about the state of the current player
 type PlayerState struct {
-	Username   string         `json:"username"`
-	Avatar     string         `json:"avatar,omitempty"`
-	Color      string         `json:"color"`
-	Eliminated bool           `json:"eliminated"`
-	Deck       int            `json:"deck"`
-	HandCount  int            `json:"handCount"`
-	Hand       []CardState    `json:"hand"`
-	Shieldzone []ShieldState  `json:"shieldzone"`
-	ShieldMap  map[string]int `json:"shieldMap"`
-	Manazone   []CardState    `json:"manazone"`
-	Graveyard  []CardState    `json:"graveyard"`
-	Battlezone []CardState    `json:"playzone"`
+	Username      string         `json:"username"`
+	Avatar        string         `json:"avatar,omitempty"`
+	Color         string         `json:"color"`
+	IsBot         bool           `json:"isBot,omitempty"`
+	BotDifficulty string         `json:"botDifficulty,omitempty"`
+	Eliminated    bool           `json:"eliminated"`
+	Deck          int            `json:"deck"`
+	HandCount     int            `json:"handCount"`
+	Hand          []CardState    `json:"hand"`
+	Shieldzone    []ShieldState  `json:"shieldzone"`
+	ShieldMap     map[string]int `json:"shieldMap"`
+	Manazone      []CardState    `json:"manazone"`
+	Graveyard     []CardState    `json:"graveyard"`
+	Battlezone    []CardState    `json:"playzone"`
 }
 
 // DisconnectedPlayerState describes an active player currently in reconnection grace.
@@ -94,6 +96,8 @@ type TimerSyncMessage struct {
 	DecisionPaused      bool                      `json:"decisionPaused"`
 	DecisionSeat        byte                      `json:"decisionSeat,omitempty"`
 	DecisionUsername    string                    `json:"decisionUsername,omitempty"`
+	BotThinkingSeat     byte                      `json:"botThinkingSeat,omitempty"`
+	BotThinkingName     string                    `json:"botThinkingName,omitempty"`
 	DisconnectedPlayers []DisconnectedPlayerState `json:"disconnectedPlayers,omitempty"`
 }
 
@@ -110,6 +114,9 @@ type MatchState struct {
 	DecisionPaused        bool                      `json:"decisionPaused,omitempty"`
 	DecisionSeat          byte                      `json:"decisionSeat,omitempty"`
 	DecisionUsername      string                    `json:"decisionUsername,omitempty"`
+	BotThinkingSeat       byte                      `json:"botThinkingSeat,omitempty"`
+	BotThinkingName       string                    `json:"botThinkingName,omitempty"`
+	IsTutorial            bool                      `json:"isTutorial,omitempty"`
 	SpectatorHandsVisible bool                      `json:"spectatorHandsVisible,omitempty"`
 	DisconnectedPlayers   []DisconnectedPlayerState `json:"disconnectedPlayers,omitempty"`
 	MyTurn                bool                      `json:"myTurn"`
@@ -146,15 +153,33 @@ type DuelFinishedPlayer struct {
 	Avatar   string `json:"avatar,omitempty"`
 }
 
+type DuelFinishedParticipant struct {
+	Seat           int    `json:"seat"`
+	Team           int    `json:"team"`
+	UID            string `json:"uid"`
+	Username       string `json:"username"`
+	Avatar         string `json:"avatar,omitempty"`
+	IsBot          bool   `json:"isBot,omitempty"`
+	BotDifficulty  string `json:"botDifficulty,omitempty"`
+	DeckName       string `json:"deckName,omitempty"`
+	PersonalResult string `json:"personalResult"`
+	Eliminated     bool   `json:"eliminated,omitempty"`
+}
+
 type DuelFinishedMessage struct {
-	Header               string              `json:"header"`
-	DuelID               string              `json:"duelId"`
-	Winner               *DuelFinishedPlayer `json:"winner,omitempty"`
-	MatchResultGenerated bool                `json:"matchResultGenerated"`
-	WonByDisconnect      bool                `json:"wonByDisconnect"`
-	WinnerTeam           int                 `json:"winnerTeam"`
-	Turns                int                 `json:"turns"`
-	DurationSeconds      int64               `json:"durationSeconds"`
+	Header               string                    `json:"header"`
+	DuelID               string                    `json:"duelId"`
+	Format               string                    `json:"format,omitempty"`
+	Category             string                    `json:"category,omitempty"`
+	OutcomeType          string                    `json:"outcomeType,omitempty"`
+	EndedAt              int64                     `json:"endedAt,omitempty"`
+	Winner               *DuelFinishedPlayer       `json:"winner,omitempty"`
+	MatchResultGenerated bool                      `json:"matchResultGenerated"`
+	WonByDisconnect      bool                      `json:"wonByDisconnect"`
+	WinnerTeam           int                       `json:"winnerTeam"`
+	Turns                int                       `json:"turns"`
+	DurationSeconds      int64                     `json:"durationSeconds"`
+	Participants         []DuelFinishedParticipant `json:"participants,omitempty"`
 }
 
 // ActionMessage is used to prompt the user to make a selection of the specified cards

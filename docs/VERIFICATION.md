@@ -1,4 +1,21 @@
-# V2.8 verification — current source update
+# V3.0 BETA (`3.0.0-beta.1`) verification — current local checks
+
+> [!NOTE]
+> Local Windows verification reflects observed runs prior to Linux GitHub Actions execution. See [TESTING.md](TESTING.md) for load metrics and CI details.
+
+| Check | Result |
+|---|---|
+| Shared interface (`packages/duel-interface`) `tsc` build | PASS |
+| Production web app (`web`) `tsc -b && vite build` | PASS (63 modules; 140.76 kB JS / 23.00 kB CSS gzip) |
+| Node validation unit tests (`node --test validation/*.test.mjs`) | PASS — 18/18 (`battle-effects`, `card-images`, `deck-code`, `storage` incl. history cap/stats/tutorial) |
+| Go packages (`go test ./... -count=1`) | PASS — `api` (1.115s), `db` (0.111s), `game/bot` (12.769s; 100 1v1 + 10 2v2 sims), `game/decks` (0.129s), `game/match` (0.255s), `tests` (0.918s w/ load test), `tests/cards` (13.646s), `tests/fx` (0.483s) |
+| Single executable build (`scripts/build.ps1 -SkipTests`) | PASS — built `dist/duel-masters.exe` with embedded `web/dist` |
+| Hosted Windows smoke (`node validation/hosted-smoke.mjs` vs `duel-masters.exe`) | PASS — `/api/health` (`3.0.0-beta.1`), `/api/decks/templates` (`11` decks), `DM1:` codec, `/api/tutorial/start` + live WS (`isTutorial`), 1v1 & 2v2 WebSockets/RPS/turn clocks |
+| GitHub Actions Linux CI (Run `47576930449`, commit `a56b229`) | PASS in 5m57s — `postgres:16-alpine` (`TEST_DATABASE_URL`), `go test -race ./...`, `.dev` Vite build, Playwright (`arena-browser-smoke.py` + `lobby-browser-smoke.py`), Docker build & `hosted-smoke.mjs`, Windows `duel-masters.exe` artifact |
+
+---
+
+# V2.8 verification — historical snapshot
 
 | Check | Result |
 |---|---|

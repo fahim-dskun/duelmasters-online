@@ -28,12 +28,18 @@ RUN go mod download \
 
 FROM alpine:3
 
+LABEL org.opencontainers.image.title="Duel Masters Online V3.0 BETA" \
+      org.opencontainers.image.version="3.0.0-beta.1"
+
 RUN adduser -D -H appuser
 WORKDIR /app
 COPY --from=build /tmp/duel-masters/build/app .
 
 ENV PORT=10000
 ENV local_dev=false
+ENV APP_ENV=production
+ENV TRUST_PROXY=true
+ENV GOMEMLIMIT=384MiB
 EXPOSE 10000
 
 USER appuser

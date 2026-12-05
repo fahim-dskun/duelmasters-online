@@ -6,11 +6,11 @@ import (
 
 func TestNewDuelFinishedMessageIncludesWinnerAndGeneratedFlag(t *testing.T) {
 	m := &Match{
-		ID:          "duel-123",
-		turnsPlayed: 14,
-		Player1:     &PlayerReference{UID: "host-1", Username: "Alice"},
-		Player2:     &PlayerReference{UID: "guest-2", Username: "Bob"},
+		ID:      "duel-123",
+		Player1: &PlayerReference{UID: "host-1", Username: "Alice"},
+		Player2: &PlayerReference{UID: "guest-2", Username: "Bob"},
 	}
+	m.turnsPlayed.Store(14)
 
 	duel := DuelRecord{
 		UID:             "duel-123",

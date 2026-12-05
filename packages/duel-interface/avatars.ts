@@ -259,13 +259,63 @@ const AVATAR_SPECS: readonly AvatarSpec[] = [
 
 export const DEFAULT_AVATAR_ID = "default";
 
-export const AVATAR_OPTIONS: readonly AvatarOption[] = AVATAR_SPECS.map((spec) => ({
-  id: spec.id,
-  name: spec.name,
-  title: spec.title,
-  accent: spec.accent,
-  dataUri: renderAnimeSvg(spec),
-}));
+function renderBotSvg(): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 82 82" width="82" height="82">
+  <defs>
+    <radialGradient id="botbg" cx="50%" cy="35%" r="72%">
+      <stop offset="0%" stop-color="#1a345a"/>
+      <stop offset="100%" stop-color="#070d1a"/>
+    </radialGradient>
+    <linearGradient id="botmetal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#64748b"/>
+      <stop offset="50%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="botvisor" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="82" height="82" rx="18" fill="url(#botbg)"/>
+  <circle cx="41" cy="39" r="31" fill="#38bdf8" opacity="0.12"/>
+  <rect x="39" y="10" width="4" height="9" rx="2" fill="#94a3b8"/>
+  <circle cx="41" cy="9" r="3.5" fill="#22d3ee"/>
+  <rect x="17" y="31" width="5" height="14" rx="2.5" fill="#475569"/>
+  <rect x="60" y="31" width="5" height="14" rx="2.5" fill="#475569"/>
+  <path d="M16 82 C19 63 28 57 41 57 C54 57 63 63 66 82 Z" fill="url(#botmetal)"/>
+  <path d="M31 61 L41 72 L51 61" fill="none" stroke="#22d3ee" stroke-width="2" stroke-linecap="round"/>
+  <rect x="22" y="19" width="38" height="34" rx="10" fill="url(#botmetal)" stroke="#94a3b8" stroke-width="1.5"/>
+  <rect x="27" y="27" width="28" height="12" rx="5" fill="#0f172a" stroke="#38bdf8" stroke-width="1"/>
+  <circle cx="34.5" cy="33" r="3" fill="url(#botvisor)"/>
+  <circle cx="47.5" cy="33" r="3" fill="url(#botvisor)"/>
+  <rect x="31" y="44" width="20" height="3.5" rx="1.75" fill="#0f172a"/>
+  <path d="M35 44 V47.5 M41 44 V47.5 M47 44 V47.5" stroke="#38bdf8" stroke-width="1.2"/>
+</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export const BOT_AVATAR_OPTION: AvatarOption = {
+  id: "duel-bot",
+  name: "Duel Bot",
+  title: "Automated Opponent",
+  accent: "#38bdf8",
+  dataUri: renderBotSvg(),
+};
+
+export const AVATAR_OPTIONS: readonly AvatarOption[] = [
+  ...AVATAR_SPECS.map((spec) => ({
+    id: spec.id,
+    name: spec.name,
+    title: spec.title,
+    accent: spec.accent,
+    dataUri: renderAnimeSvg(spec),
+  })),
+  BOT_AVATAR_OPTION,
+];
+
+export const HUMAN_AVATAR_OPTIONS: readonly AvatarOption[] = AVATAR_OPTIONS.filter(
+  (option) => option.id !== BOT_AVATAR_OPTION.id,
+);
 
 const AVATAR_MAP = new Map<string, AvatarOption>(
   AVATAR_OPTIONS.map((option) => [option.id, option]),

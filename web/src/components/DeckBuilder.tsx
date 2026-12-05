@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import {
   getBattleAudio,
   cardImageUrl,
+  playDeckCodeSound,
+  playDeckSelectSound,
   type BattleSoundKind,
 } from "../../../packages/duel-interface";
-import { errorMessage } from "../api";
+import { api, errorMessage } from "../api";
+import { decodeDeckCode, encodeDeckCode, formatPlainTextDeck } from "../deckCode";
 import {
   loadActiveDeckId,
   loadDecks,
@@ -12,7 +15,8 @@ import {
   saveActiveDeckId,
   saveDecks,
 } from "../storage";
-import type { CardInfo, Deck } from "../types";
+import type { CardInfo, Deck, PremadeDeckTemplate } from "../types";
+import { PreMadeDecksModal } from "./PreMadeDecksModal";
 
 const DECK_SIZE = 40;
 const MAX_COPIES = 4;
@@ -81,13 +85,15 @@ function randomizedDeck(cards: CardInfo[]): string[] {
 interface DeckBuilderProps {
   cards: CardInfo[];
   initialDeck: string[];
-  onSave: (cards: string[]) => Promise<void>;
+  templates?: PremadeDeckTemplate[];
+  onSave: (cards: string[], name?: string) => Promise<void>;
   onClose: () => void;
 }
 
 export function DeckBuilder({
   cards,
   initialDeck,
+  templates: initialTemplates,
   onSave,
   onClose,
 }: DeckBuilderProps) {
@@ -100,6 +106,11 @@ export function DeckBuilder({
   const [sort, setSort] = useState<"name" | "cost" | "civilization">("name");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [templates, setTemplates] = useState<PremadeDeckTemplate[]>(initialTemplates ?? []);
+  const [showPremade, setShowPremade] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [importInput, setImportInput] = useState("");
 
   const current =
     builder.decks.find((deck) => deck.id === builder.activeId) ?? builder.decks[0];
@@ -266,8 +277,9 @@ export function DeckBuilder({
     playSound("ui_click");
     setSaving(true);
     setError(null);
+    setNotice(null);
     try {
-      await onSave(current.cards);
+      await onSave(current.cards, current.name);
       playSound("deck_save");
     } catch (err) {
       setError(errorMessage(err));
@@ -276,10 +288,81 @@ export function DeckBuilder({
     }
   };
 
+  const openPremadeLibrary = async () => {
+    playSound("ui_click");
+    if (templates.length === 0) {
+      try {
+        const list = await api.deckTemplates();
+        setTemplates(list);
+      } catch (err) {
+        setError(errorMessage(err));
+        return;
+      }
+    }
+    setShowPremade(true);
+  };
+
+  const handleExportCode = async () => {
+    if (!ready) {
+      setError("Complete a 40-card legal deck before exporting a DM1 code.");
+      return;
+    }
+    try {
+      const code = encodeDeckCode(current.name, current.cards);
+      await navigator.clipboard.writeText(code);
+      playDeckCodeSound(false);
+      setError(null);
+      setNotice(`Copied DM1: code for "${current.name}" to clipboard.`);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  const handleExportText = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        formatPlainTextDeck(current.name, current.cards, cardsById),
+      );
+      playDeckCodeSound(false);
+      setError(null);
+      setNotice("Copied readable card list to clipboard.");
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  const handleImportSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    try {
+      const decoded = decodeDeckCode(importInput);
+      const unknown = decoded.cards.filter((uid) => !cardsById.has(uid));
+      if (unknown.length > 0) {
+        throw new Error(`Deck code contains unsupported card UUID: ${unknown[0]}`);
+      }
+      const imported: Deck = {
+        id: makeId(),
+        name: decoded.name || "Imported Deck",
+        cards: decoded.cards,
+      };
+      setBuilder((previous) => ({
+        decks: [...previous.decks, imported],
+        activeId: imported.id,
+      }));
+      playDeckCodeSound(true);
+      setImportInput("");
+      setShowImport(false);
+      setNotice(`Imported "${imported.name}" (${imported.cards.length} cards).`);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
   const missing = DECK_SIZE - current.cards.length;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#060910] text-[#f0f4ff]">
+    <div className="fixed inset-0 z-[1300] flex flex-col bg-[#060910] text-[#f0f4ff]">
       <header className="flex flex-wrap items-center gap-2 border-b border-[#24364d] bg-[#0b1322] px-3 py-2.5 sm:px-5">
         <div className="mr-auto flex items-center gap-2">
           <span className="dm-font-display text-sm font-bold tracking-wider text-[#38d5ff]">
@@ -323,6 +406,37 @@ export function DeckBuilder({
           className="cursor-pointer rounded-[7px] border border-[#b91c24]/50 bg-[#b91c24]/12 px-2.5 py-1.5 text-xs font-semibold text-red-200 transition hover:bg-[#b91c24]/25 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
         >
           Delete
+        </button>
+        <button
+          type="button"
+          onClick={openPremadeLibrary}
+          className="dm-home-btn-secondary cursor-pointer px-2.5 py-1.5 text-xs font-semibold text-[#e5bd65] sm:text-sm"
+        >
+          Pre-Made Decks
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            playSound("ui_click");
+            setShowImport((v) => !v);
+          }}
+          className="dm-home-btn-secondary cursor-pointer px-2.5 py-1.5 text-xs font-semibold text-[#38d5ff] sm:text-sm"
+        >
+          Import DM1:
+        </button>
+        <button
+          type="button"
+          onClick={handleExportCode}
+          className="dm-home-btn-secondary cursor-pointer px-2.5 py-1.5 text-xs font-semibold sm:text-sm"
+        >
+          Export DM1:
+        </button>
+        <button
+          type="button"
+          onClick={handleExportText}
+          className="dm-home-btn-secondary cursor-pointer px-2.5 py-1.5 text-xs font-semibold sm:text-sm"
+        >
+          Copy Text
         </button>
         <button
           type="button"
@@ -566,6 +680,40 @@ export function DeckBuilder({
             </div>
           </div>
 
+          {notice && (
+            <div className="mt-3 rounded-lg border border-emerald-400/35 bg-emerald-400/10 px-3 py-2 text-xs text-emerald-200">
+              {notice}
+            </div>
+          )}
+          {showImport && (
+            <form onSubmit={handleImportSubmit} className="mt-3 space-y-2 rounded-lg border border-[#38d5ff]/40 bg-[#070d18] p-2.5">
+              <label className="block text-[11px] font-semibold text-[#38d5ff]">
+                Paste DM1: Deck Code
+              </label>
+              <textarea
+                rows={2}
+                value={importInput}
+                onChange={(e) => setImportInput(e.target.value)}
+                placeholder="DM1:..."
+                className="dm-home-input w-full px-2 py-1.5 font-mono text-xs"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="flex-1 rounded bg-[#38d5ff] py-1 text-xs font-bold text-[#06101f]"
+                >
+                  Import Deck
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowImport(false)}
+                  className="rounded border border-[#24364d] px-2.5 py-1 text-xs text-[#94a3b8]"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
           {error && (
             <div
               role="alert"
@@ -633,6 +781,26 @@ export function DeckBuilder({
           </div>
         </aside>
       </div>
+      {showPremade && (
+        <PreMadeDecksModal
+          templates={templates}
+          cardMap={cardsById}
+          onClose={() => setShowPremade(false)}
+          onUseInBuilder={(name, loadedCards) => {
+            const deck: Deck = {
+              id: makeId(),
+              name,
+              cards: [...loadedCards],
+            };
+            setBuilder((prev) => ({
+              decks: [...prev.decks, deck],
+              activeId: deck.id,
+            }));
+            playDeckSelectSound();
+            setNotice(`Loaded pre-made deck "${name}"!`);
+          }}
+        />
+      )}
     </div>
   );
 }

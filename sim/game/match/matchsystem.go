@@ -11,7 +11,8 @@ import (
 )
 
 type MatchSystem struct {
-	Matches internal.ConcurrentDictionary[Match]
+	Matches       internal.ConcurrentDictionary[Match]
+	OnMatchResult func(MatchResultRecord)
 }
 
 // MatchSummary is the server-to-server representation of a live match. It
@@ -122,7 +123,6 @@ func (s *MatchSystem) NewMatch(matchName string, hostID string, hostUsername str
 		Matchmaking: matchmaking,
 		created:     time.Now().Unix(),
 		isFirstTurn: true,
-		turnsPlayed: 0,
 
 		eventloop: NewEventLoop(),
 

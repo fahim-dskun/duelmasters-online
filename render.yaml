@@ -15,3 +15,25 @@ services:
         value: info
       - key: local_dev
         value: "false"
+      - key: APP_ENV
+        value: production
+      - key: AUTH_ENABLED
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DB_POOL_MAX_CONNS
+        value: "4"
+      - key: MAX_ACTIVE_MATCHES
+        value: "32"
+      - key: MAX_CONCURRENT_BOT_MATCHES
+        value: "8"
+      - key: GOMEMLIMIT
+        value: "384MiB"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false

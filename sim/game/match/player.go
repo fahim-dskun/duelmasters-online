@@ -29,10 +29,16 @@ const (
 // PlayerReference ties a player to a websocket connection
 type PlayerReference struct {
 	UID              string
+	AccountID        string
 	Username         string
 	Avatar           string
 	DeckStr          string
+	DeckName         string
 	Color            string
+	IsBot            bool
+	BotDifficulty    string
+	BotDriver        BotDriver
+	Resigned         bool
 	Player           *Player
 	Socket           *server.Socket
 	LastPong         int64
@@ -1000,7 +1006,7 @@ func (p *Player) NextAction() PlayerAction {
 				break
 			}
 
-			if paused || deadline <= 0 {
+			if paused || deadline <= 0 || p.match.disableDecisionTimeout {
 				select {
 				case action, ok = <-p.Action:
 				case <-p.match.decisionWake:

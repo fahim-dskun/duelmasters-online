@@ -10,7 +10,7 @@ parser.add_argument('--chromium',default=shutil.which('chromium'))
 args=parser.parse_args()
 base='http://127.0.0.1:18765'
 cards=[dict(uid=f'card-{i}',name=f'Card {i}',civilizations=['Fire'],manaRequirement=[],family=[],manaCost=1,set='Test',type='Creature',text='Fixture') for i in range(10)]
-rows=[dict(id='solo',name='Solo host room',mode='1v1',turnTimer='default',turnDurationSeconds=90,hostAvatar='default',allowSpectators=True,spectatorCount=0,maxSpectators=8,playerCount=1,maxPlayers=2,createdAt=1),dict(id='team',name='Team host room',mode='2v2',turnTimer='default',turnDurationSeconds=90,hostAvatar='default',allowSpectators=True,spectatorCount=0,maxSpectators=8,playerCount=1,maxPlayers=4,createdAt=2)]
+rows=[dict(id='solo',name='Solo host room',mode='1v1',turnTimer='default',turnDurationSeconds=90,hostAvatar='default',allowSpectators=True,allowHumansReplaceBots=True,spectatorCount=0,maxSpectators=8,playerCount=1,humanCount=1,botCount=0,maxPlayers=2,createdAt=1),dict(id='team',name='Team host room',mode='2v2',turnTimer='default',turnDurationSeconds=90,hostAvatar='default',allowSpectators=True,allowHumansReplaceBots=True,spectatorCount=0,maxSpectators=8,playerCount=1,humanCount=1,botCount=0,maxPlayers=4,createdAt=2)]
 requests=[]; room_deck=[]; created=[]; errors=[]
 
 def route_handler(route):
@@ -23,14 +23,16 @@ def route_handler(route):
         row=next((x for x in rows+created if x['id']==id),None)
         if row is None: return None
         seats=[dict(seat=i+1,team=i if row['mode']=='1v1' else i//2,occupied=i==0,ready=i==0 and own and len(room_deck)==40,isHost=i==0,isYou=i==0 and own,username='Alice' if own and i==0 else 'Host' if i==0 else '') for i in range(row['maxPlayers'])]
-        return dict(**row,public=True,spectatorRevealHands=True,started=False,spectators=[],seats=seats,yourSeat=1 if own else 0,isHost=own,isReady=own and len(room_deck)==40,yourDeck=room_deck if own else [])
+        return dict(**row,public=True,spectatorRevealHands=True,started=False,spectators=[],seats=seats,yourSeat=1 if own else 0,isHost=own,isReady=own and len(room_deck)==40,yourDeck=room_deck if own else [],hasBotSeats=False,isTutorial=False)
     if path.startswith('/api/'):
         requests.append((req.method,path,req.post_data_json if req.method in ('POST','PUT') else None))
-        if path=='/api/health':send(dict(status='ok',cards=10,rooms=2,time=0));return
+        if path=='/api/health':send(dict(status='ok',version='3.0.0-beta.1',cards=10,rooms=2,time=0));return
+        if path=='/api/auth/me':send(dict(authenticated=False,authEnabled=False,dbAvailable=True));return
+        if path=='/api/decks/templates':send([]);return
         if path=='/api/cards':send(cards);return
         if path=='/api/rooms' and req.method=='GET':send(rows);return
         if path=='/api/rooms' and req.method=='POST':
-            body=req.post_data_json; mode=body['mode']; created.append(dict(id='created',name='Alice room',mode=mode,turnTimer=body.get('turnTimer','default'),turnDurationSeconds=90,hostAvatar=body.get('avatar','default'),allowSpectators=True,spectatorCount=0,maxSpectators=8,playerCount=1,maxPlayers=2 if mode=='1v1' else 4,createdAt=3));room_deck=body.get('deck',[]);send(dict(room=view('created',True),token='fixture-token'),201);return
+            body=req.post_data_json; mode=body['mode']; created.append(dict(id='created',name='Alice room',mode=mode,turnTimer=body.get('turnTimer','default'),turnDurationSeconds=90,hostAvatar=body.get('avatar','default'),allowSpectators=True,allowHumansReplaceBots=True,spectatorCount=0,maxSpectators=8,playerCount=1,humanCount=1,botCount=0,maxPlayers=2 if mode=='1v1' else 4,createdAt=3));room_deck=body.get('deck',[]);send(dict(room=view('created',True),token='fixture-token'),201);return
         if path=='/api/rooms/created/deck':room_deck=req.post_data_json['deck'];send(view('created',True));return
         if path.startswith('/api/rooms/'):
             id=path.split('/')[3]; result=view(id,id=='created');send(result or {'message':'Not found'},200 if result else 404);return
@@ -53,6 +55,12 @@ with sync_playwright() as pw:
         assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
         assert page.locator('link[rel=icon]').get_attribute('href')=='/arena-icon-v201.png'
         assert page.get_by_role('link',name='Discord').get_attribute('href')=='https://discord.gg/umEpkDB'
+        footer_text=page.locator('footer').inner_text()
+        assert 'Created by Dskun' in footer_text, footer_text
+        assert 'Version 3.0 BETA' in footer_text, footer_text
+        assert 'Shobu.io' not in footer_text and 'Original GitHub' not in footer_text, footer_text
+        expect(page.get_by_text('Play vs Bot')).to_be_visible()
+        expect(page.get_by_text('Tutorial Mode')).to_be_visible()
         page.reload();expect(page.locator('#nickname')).to_have_value('Alice');expect(page.get_by_text('Solo host room')).to_be_visible()
         if width==1440:
             page.get_by_role('button',name='Open Solo host room').click();expect(page.locator('#join-name')).to_have_value('Alice');page.goto(base)

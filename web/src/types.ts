@@ -50,9 +50,13 @@ export interface PublicRoomSummary {
   turnDurationSeconds: number;
   hostAvatar?: string;
   allowSpectators: boolean;
+  allowHumansReplaceBots?: boolean;
   spectatorCount: number;
   maxSpectators: number;
   playerCount: number;
+  humanCount?: number;
+  botCount?: number;
+  botDifficulties?: string[];
   maxPlayers: number;
   createdAt: number;
 }
@@ -66,6 +70,10 @@ export interface RoomSeat {
   ready: boolean;
   isHost: boolean;
   isYou: boolean;
+  isBot?: boolean;
+  botDifficulty?: string;
+  botDeckId?: string;
+  deckName?: string;
 }
 
 export interface RoomSpectator {
@@ -92,17 +100,21 @@ export interface RoomView {
   turnDurationSeconds: number;
   allowSpectators: boolean;
   spectatorRevealHands: boolean;
+  allowHumansReplaceBots?: boolean;
   maxSpectators: number;
   maxPlayers: number;
   started: boolean;
   matchId?: string;
   expired?: boolean;
+  kicked?: boolean;
   closedReason?: string;
   inactivityWarningSeconds?: number;
   seats: RoomSeat[];
   spectators: RoomSpectator[];
   spectatorCount: number;
   playerCount: number;
+  humanCount?: number;
+  botCount?: number;
   yourSeat: number;
   yourRole?: "player" | "spectator";
   isSpectator?: boolean;
@@ -128,7 +140,11 @@ export interface MatchToken {
 }
 
 export interface Health {
+  appName?: string;
   version?: string;
+  displayVersion?: string;
+  authEnabled?: boolean;
+  localDev?: boolean;
   status: string;
   cards: number;
   rooms: number;
@@ -146,4 +162,93 @@ export interface LastResult {
   winnerTeam?: number;
   turns?: number;
   winner?: { username?: string; avatar?: string };
+}
+
+export interface AccountUser {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarId: string;
+  soundMuted: boolean;
+  createdAt?: string;
+}
+
+export interface AuthSessionResponse {
+  authEnabled: boolean;
+  dbAvailable: boolean;
+  user: AccountUser | null;
+  csrfToken?: string;
+  recoveryCodes?: string[];
+  message?: string;
+}
+
+export interface PremadeDeckEntry {
+  uid: string;
+  name: string;
+  count: number;
+}
+
+export interface PremadeDeckTemplate {
+  id: string;
+  name: string;
+  civilizations: string[];
+  description: string;
+  difficulty: string;
+  playstyle: string;
+  status: "official" | "adapted" | "custom";
+  sourceUrl?: string;
+  adaptationNotes?: string;
+  featuredCards: string[];
+  entries: PremadeDeckEntry[];
+  cards: string[];
+}
+
+export interface MatchParticipantRecord {
+  seat: number;
+  team: number;
+  participantUid: string;
+  username: string;
+  avatar: string;
+  isBot: boolean;
+  botDifficulty?: string;
+  deckName?: string;
+  personalResult: string;
+  eliminated: boolean;
+}
+
+export interface MatchHistoryRecord {
+  matchId: string;
+  format: string;
+  category: string;
+  outcomeType: string;
+  winnerTeam: number;
+  personalResult: string;
+  turns: number;
+  durationSeconds: number;
+  startedAt: string;
+  endedAt: string;
+  participants: MatchParticipantRecord[];
+}
+
+export interface PlayerStatsCategory {
+  category: string;
+  wins: number;
+  losses: number;
+  completed: number;
+  winRate: number;
+}
+
+export interface TutorialLessonProgress {
+  lessonId: string;
+  completed: boolean;
+  completedAt?: string;
+}
+
+export interface StartTutorialResponse {
+  matchId: string;
+  duelToken: string;
+  lessonId: string;
+  title: string;
+  username: string;
+  avatar: string;
 }

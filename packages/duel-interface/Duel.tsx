@@ -1,4 +1,5 @@
 import { cardImageUrl } from "./cardImages";
+import { APP_SHORT_VERSION } from "./version";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AvatarBadge } from "./Avatar";
 import { Opening, TurnClock } from "./Opening";
@@ -90,6 +91,8 @@ export interface DuelProps {
     onPlayerSwitch: (player: "host" | "ally" | "guest" | "rival" | "spectator") => void;
   };
   onNewTurn?: (myTurn: boolean) => void;
+  onStateChange?: (state: MatchState) => void;
+  onBattleEvent?: (effect: BattleEffect) => void;
   onLeaveDuel?: () => void;
   onDuelFinished?: (message: DuelFinishedMessage) => void;
   onOpenSettings?: () => void;
@@ -303,6 +306,8 @@ export function Duel({
   onLeaveDuel,
   onDuelFinished,
   onNewTurn,
+  onStateChange,
+  onBattleEvent,
   onOpenSettings,
 }: DuelProps) {
   const [action, setAction] = useState<ActionMessage | null>(null);
@@ -344,6 +349,7 @@ export function Duel({
     };
   }, []);
   const receiveEffect = (effect: BattleEffect) => {
+    onBattleEvent?.(effect);
     const id = ++effectSequence.current;
     setEffects(current => [...current.slice(-7), { ...effect, id }]);
     const timer = window.setTimeout(() => {
@@ -398,6 +404,7 @@ export function Duel({
     duelToken,
     onBattleEffect: receiveEffect,
     onSoundCue: receiveSoundCue,
+    onStateChange,
     onActionMessage: (nextAction) => {
       setAction(nextAction);
       setActionError(null);
@@ -973,6 +980,11 @@ export function Duel({
     <div className={`dm-player-bar ${mine ? "dm-player-friendly" : "dm-player-enemy"} ${player.eliminated ? "dm-player-eliminated" : ""}`}>
       <AvatarBadge avatarId={player.avatar} username={player.username} size={20} />
       <strong title={player.username}>{player.username}</strong>
+      {player.isBot && (
+        <span className="inline-flex items-center rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200 border border-sky-400/35">
+          {player.botDifficulty === "beginner" ? "Bot · Beginner" : "Bot · AI"}
+        </span>
+      )}
       <span className="dm-player-side">{mine ? isSpectating ? "Team A" : "You" : "Enemy"}</span>
       {player.eliminated && <span className="dm-ko-badge">ELIMINATED</span>}
       <div className="dm-player-stats"><span title="Cards in hand">H {player.handCount}</span><span title="Deck cards">D {player.deck}</span><button type="button" title="Inspect graveyard" aria-label={`Inspect ${player.username}'s graveyard (${player.graveyard.length})`} onClick={() => { playUiClick(); setMultiCardView({title: `${player.username}'s graveyard`, cards: player.graveyard.map(c => ({imageId:c.uid,name:c.name}))}); }}>G {player.graveyard.length}</button></div>
@@ -1023,7 +1035,7 @@ export function Duel({
       }
     }
     const color = getDropZoneColor(zone);
-    return <section className={`dm-zone ${field ? "dm-zone-field" : ""} ${mana ? "dm-zone-mana" : ""} ${zone === "hand" ? "dm-zone-hand" : ""} ${zone.startsWith("opponent") ? "dm-zone-enemy" : "dm-zone-friendly"} ${color ? `dm-drop-${color}` : ""} ${dropZone === zone ? "dm-drop-active" : ""}`} data-dropzone={zone} aria-label={`${label} (${cards.length})`}>
+    return <section className={`dm-zone ${field ? "dm-zone-field" : ""} ${mana ? "dm-zone-mana" : ""} ${zone === "hand" ? "dm-zone-hand" : ""} ${zone.startsWith("opponent") ? "dm-zone-enemy" : "dm-zone-friendly"} ${color ? `dm-drop-${color}` : ""} ${dropZone === zone ? "dm-drop-active" : ""}`} data-dropzone={zone} data-dm-zone={zone} aria-label={`${label} (${cards.length})`}>
       <div className="dm-zone-label"><span>{label}</span><b>{cards.length}</b></div>
       <div className="dm-zone-scroll custom-scrollbar"><div className="dm-zone-cards">
         {cards.length ? cards.map(CreateCard({
@@ -1106,7 +1118,7 @@ export function Duel({
               : "dm-sidebar"
           }
         >
-          <div className="dm-brand"><span className="dm-brand-mark">◇</span><div><strong>DUEL MASTERS</strong><small>ARENA / V2.8</small></div></div>
+          <div className="dm-brand"><span className="dm-brand-mark">◇</span><div><strong>DUEL MASTERS</strong><small>ARENA / V{APP_SHORT_VERSION}</small></div></div>
           {isCompact && (
             <div className="flex shrink-0 items-center justify-between">
               <span className="text-sm font-semibold">Chat</span>
@@ -1290,6 +1302,12 @@ export function Duel({
           ) : opponentDisconnected && state.turnId ? (
             <div className="dm-clock-disconnect" role="status">A duelist disconnected · Reconnect grace active.</div>
           ) : null}
+          {state.botThinkingName && (
+            <div className="dm-bot-thinking flex items-center justify-center gap-2 rounded-md border border-sky-400/35 bg-sky-950/65 px-3 py-1 text-xs font-medium text-sky-100" role="status">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-sky-300" />
+              <span>{state.botThinkingName} is thinking...</span>
+            </div>
+          )}
           <TeamArenaStrip state={state} activeEffectPlayers={activeEffectPlayers} onPreview={(uid, name, card) => openCardPreview(uid, name, card)} />
           {state.teamDuel && state.otherOpponent && <div className="dm-enemy-switch">
             <span className="dm-eyebrow">Enemy board</span>

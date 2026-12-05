@@ -203,6 +203,7 @@ func (m *Match) playOpening() bool {
 	}
 	m.opening = o
 	m.broadcastOpeningLocked()
+	m.notifyBotsOpeningLocked(o)
 	m.joinMu.Unlock()
 	for {
 		m.joinMu.Lock()
@@ -214,6 +215,7 @@ func (m *Match) playOpening() bool {
 		paused := o.paused
 		now := time.Now()
 		if !paused && (o.complete() || !now.Before(o.deadline)) {
+			notifyOpening := false
 			switch o.phase {
 			case "nominate":
 				o.repAuto[0] = (o.votes[1] == 0 && o.votes[2] == 0) || (o.votes[1] != 0 && o.votes[2] != 0 && o.votes[1] != o.votes[2])
@@ -222,6 +224,7 @@ func (m *Match) playOpening() bool {
 				o.phase = "choose"
 				o.deadline = now.Add(openingDuration)
 				m.logOpeningRepresentativesLocked(o)
+				notifyOpening = true
 			case "choose":
 				o.autoPicked = [2]bool{}
 				for i := range o.picks {
@@ -252,8 +255,12 @@ func (m *Match) playOpening() bool {
 				o.picks = [2]string{}
 				o.autoPicked = [2]bool{}
 				o.deadline = now.Add(openingDuration)
+				notifyOpening = true
 			}
 			m.broadcastOpeningLocked()
+			if notifyOpening {
+				m.notifyBotsOpeningLocked(o)
+			}
 		}
 		deadline := o.deadline
 		paused = o.paused
@@ -275,5 +282,17 @@ func (m *Match) playOpening() bool {
 			return false
 		}
 		timer.Stop()
+	}
+}
+
+func (m *Match) notifyBotsOpeningLocked(o *openingState) {
+	if o == nil || m.IsEnding() {
+		return
+	}
+	for _, ref := range m.allPlayers() {
+		if ref == nil || !ref.IsBot || ref.BotDriver == nil {
+			continue
+		}
+		ref.BotDriver.OnOpening(m, ref, o.phase, o.round, o.reps)
 	}
 }

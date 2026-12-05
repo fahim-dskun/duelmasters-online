@@ -9,13 +9,19 @@ async function req(path, method='GET', body, token, expected=200) {
   const text=await res.text(); assert.equal(res.status,expected,`${method} ${path}: ${text.slice(0,200)}`);
   return text ? JSON.parse(text) : null;
 }
-const health=await req('/api/health'); assert.equal(health.version,"2.8"); assert.equal(health.webReady,true); assert.equal(health.localDev,false); assert.ok(health.cards>0);
+const health=await req('/api/health'); assert.equal(health.version,"3.0.0-beta.1"); assert.equal(health.webReady,true); assert.equal(health.localDev,false); assert.ok(health.cards>0);
 const html=await fetch(base+'/'); assert.equal(html.status,200); const source=await html.text(); assert.match(source,/<div id="root">/);
 for (const [,path] of source.matchAll(/(?:src|href)="(\/assets\/[^\"]+)"/g)) {const asset=await fetch(base+path); assert.equal(asset.status,200);}
 assert.equal((await fetch(base+'/assets/missing-test.js')).status,404);
 const favicon=await fetch(base+'/arena-icon-v201.png'); assert.equal(favicon.status,200); assert.match(favicon.headers.get('content-type'),/image\/png/); assert.match(source,/arena-icon-v201\.png/);
 assert.equal((await fetch(base+'/api/health',{headers:{Origin:'https://untrusted.example'}})).status,403);
 const cards=await req('/api/cards'); assert.equal(cards.length,health.cards); assert.ok(cards.some(c=>c.text?.length));
+const authMe=await req('/api/auth/me'); assert.equal(authMe.user ?? null, null);
+const premade=await req('/api/decks/templates'); assert.equal(premade.length,11); assert.ok(premade.every(t=>Array.isArray(t.cards)&&t.cards.length===40));
+const encoded=await req('/api/decks/code/encode','POST',{name:premade[0].name,cards:premade[0].cards}); assert.ok(encoded.code.startsWith('DM1:'));
+const decoded=await req('/api/decks/code/decode','POST',{code:encoded.code}); assert.equal(decoded.cards.length,40); assert.equal(decoded.name,premade[0].name);
+const tut=await req('/api/tutorial/start','POST',{lessonId:'mana-charging',username:'SmokeLearner'},undefined,201); assert.ok(tut.matchId&&tut.duelToken&&tut.lessonId==='mana-charging');
+{ const tws=connect(tut); await tws.waitFor(m=>m.header==='state_update'&&m.state.isTutorial===true); tws.ws.close(); }
 const deck=cards.slice(0,10).flatMap(c=>Array(4).fill(c.uid)); assert.equal(deck.length,40);
 function connect(info) {
   const ws=new WebSocket(base.replace(/^http/,'ws')+'/ws/'+info.matchId+'?duelToken='+encodeURIComponent(info.duelToken));
@@ -51,7 +57,7 @@ for(const [mode,count] of [['1v1',2],['2v2',4]]) {
   // Creating a room returns HTTP 201; the remaining lobby operations return 200.
   const host=await req('/api/rooms','POST',{username:'Smoke Host',deck,mode,public:true,turnTimer:'turbo'},undefined,201);
   const path='/api/rooms/'+host.room.id; const players=[host];
-  const listed=(await req('/api/rooms')).find(r=>r.id===host.room.id); assert.equal(listed.mode,mode); assert.equal(listed.maxPlayers,count); assert.equal(listed.playerCount,1); assert.equal(listed.turnTimer,'turbo'); assert.deepEqual(Object.keys(listed).sort(),['allowSpectators','createdAt','hostAvatar','id','maxPlayers','maxSpectators','mode','name','playerCount','spectatorCount','turnDurationSeconds','turnTimer']);
+  const listed=(await req('/api/rooms')).find(r=>r.id===host.room.id); assert.equal(listed.mode,mode); assert.equal(listed.maxPlayers,count); assert.equal(listed.playerCount,1); assert.equal(listed.turnTimer,'turbo'); assert.deepEqual(Object.keys(listed).sort(),['allowHumansReplaceBots','allowSpectators','botCount','createdAt','hostAvatar','humanCount','id','maxPlayers','maxSpectators','mode','name','playerCount','spectatorCount','turnDurationSeconds','turnTimer']);
   assert.equal((await fetch(base+'/room/'+host.room.id)).status,200);
   for(let i=1;i<count;i++) players.push(await req(path+'/join','POST',{username:'Smoke Player '+i,deck}));
   assert.ok(!(await req('/api/rooms')).some(r=>r.id===host.room.id));

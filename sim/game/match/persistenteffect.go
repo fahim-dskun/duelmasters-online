@@ -1,6 +1,8 @@
 package match
 
-var seqID = 1
+import "sync/atomic"
+
+var seqID atomic.Int64
 
 type PersistentHandlerFunc func(ctx2 *Context, exit func())
 
@@ -10,7 +12,7 @@ type PersistentEffect struct {
 }
 
 func (match *Match) ApplyPersistentEffect(f PersistentHandlerFunc) {
-	key := seqID
+	key := int(seqID.Add(1))
 
 	fx := PersistentEffect{
 		exit:   func() { match.RemovePersistentEffect(key) },
@@ -18,8 +20,6 @@ func (match *Match) ApplyPersistentEffect(f PersistentHandlerFunc) {
 	}
 
 	match.persistentEffects[key] = fx
-
-	seqID++
 }
 
 func (match *Match) RemovePersistentEffect(id int) {

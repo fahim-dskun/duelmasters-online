@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	cryptorand "crypto/rand"
 	"encoding/hex"
 	"flag"
@@ -14,8 +15,11 @@ import (
 	"time"
 
 	"duel-masters/api"
+	"duel-masters/db"
+	_ "duel-masters/game/bot"
 	"duel-masters/game/cards"
 	"duel-masters/game/match"
+	"duel-masters/internal"
 
 	"github.com/joho/godotenv"
 	"github.com/sirupsen/logrus"
@@ -82,8 +86,25 @@ func main() {
 	matchSystem := match.NewSystem()
 	go matchSystem.StartTicker()
 
+	cfg := internal.LoadRuntimeConfig()
+	var store db.Store
+	if cfg.DatabaseURL != "" {
+		pg, err := db.NewPostgresStore(context.Background(), cfg.DatabaseURL, cfg.DatabaseURLUnpooled, cfg.DBPoolMaxConns)
+		if err != nil {
+			logrus.Warnf("PostgreSQL unavailable (%v); continuing in guest-only mode", err)
+			cfg.AuthEnabled = false
+		} else {
+			store = pg
+			defer pg.Close()
+			logrus.Info("Connected to PostgreSQL account store")
+		}
+	} else {
+		logrus.Info("DATABASE_URL not configured; running in guest-only mode")
+		cfg.AuthEnabled = false
+	}
+
 	// Setup API
-	API := api.New(matchSystem)
+	API := api.NewWithConfig(matchSystem, store, cfg)
 
 	api.CreateCardCache()
 

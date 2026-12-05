@@ -93,6 +93,8 @@ export interface PlayerState {
   username: string;
   avatar?: string;
   color: string;
+  isBot?: boolean;
+  botDifficulty?: string;
   eliminated?: boolean;
   deck: number;
   handCount: number;
@@ -125,6 +127,8 @@ export interface TimerSyncMessage {
   decisionPaused: boolean;
   decisionSeat?: number;
   decisionUsername?: string;
+  botThinkingSeat?: number;
+  botThinkingName?: string;
   disconnectedPlayers?: DisconnectedPlayerState[];
 }
 
@@ -166,6 +170,9 @@ export interface MatchState {
   decisionSeat?: number;
   decisionUsername?: string;
   localDecisionDeadline?: number;
+  botThinkingSeat?: number;
+  botThinkingName?: string;
+  isTutorial?: boolean;
   spectatorHandsVisible?: boolean;
   disconnectedPlayers?: DisconnectedPlayerState[];
   myTurn: boolean;
@@ -202,15 +209,32 @@ export interface DuelFinishedPlayer {
   avatar?: string;
 }
 
+export interface DuelFinishedParticipant {
+  seat: number;
+  team: number;
+  uid: string;
+  username: string;
+  avatar?: string;
+  isBot?: boolean;
+  botDifficulty?: string;
+  deckName?: string;
+  personalResult: string;
+}
+
 export interface DuelFinishedMessage {
   header: "duel_finished";
   duelId: string;
+  format?: string;
+  category?: string;
+  outcomeType?: string;
+  endedAt?: number;
   winner?: DuelFinishedPlayer;
   winnerTeam?: number;
   matchResultGenerated: boolean;
   wonByDisconnect: boolean;
   turns: number;
   durationSeconds: number;
+  participants?: DuelFinishedParticipant[];
 }
 
 export enum ActionType {
