@@ -187,15 +187,15 @@ export function Home({ onOpenRoom }: HomeProps) {
     api
       .deckTemplates()
       .then((list) => {
-        if (!cancelled) setTemplates(list);
+        if (!cancelled) setTemplates(Array.isArray(list) ? list : []);
       })
       .catch(() => {});
     api
       .authMe()
       .then((res) => {
         if (cancelled) return;
-        setAuthAvailable(res.authEnabled);
-        setDbAvailable(res.dbAvailable);
+        setAuthAvailable(Boolean(res.authEnabled));
+        setDbAvailable(res.dbAvailable ?? true);
         if (res.user) {
           void syncAccountData(res.user);
         }

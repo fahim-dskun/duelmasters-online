@@ -27,7 +27,7 @@ def route_handler(route):
     if path.startswith('/api/'):
         requests.append((req.method,path,req.post_data_json if req.method in ('POST','PUT') else None))
         if path=='/api/health':send(dict(status='ok',version='3.0.0-beta.1',cards=10,rooms=2,time=0));return
-        if path=='/api/auth/me':send(dict(authenticated=False,authEnabled=False));return
+        if path=='/api/auth/me':send(dict(authenticated=False,authEnabled=False,dbAvailable=True));return
         if path=='/api/decks/templates':send([]);return
         if path=='/api/cards':send(cards);return
         if path=='/api/rooms' and req.method=='GET':send(rows);return

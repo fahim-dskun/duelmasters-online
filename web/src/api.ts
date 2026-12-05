@@ -127,7 +127,9 @@ export const api = {
   cards: () => request<CardInfo[]>("/api/cards"),
 
   deckTemplates: () =>
-    request<{ decks: PremadeDeckTemplate[] }>("/api/decks/templates").then((r) => r.decks),
+    request<{ decks?: PremadeDeckTemplate[] } | PremadeDeckTemplate[]>("/api/decks/templates").then((r) =>
+      Array.isArray(r) ? r : (r?.decks ?? []),
+    ),
 
   encodeDeckCode: (name: string, cards: string[]) =>
     request<{ code: string }>("/api/decks/code/encode", {
