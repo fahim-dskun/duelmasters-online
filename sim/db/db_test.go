@@ -96,10 +96,13 @@ func TestStoreUserSessionsDecksMigrationAndHistory(t *testing.T) {
 				t.Fatalf("expected session revoked after recovery, got %v", err)
 			}
 
-			// Deck creation and duplicate-safe migration
-			cards40 := make([]string, 40)
-			for i := range cards40 {
-				cards40[i] = "5370bad9-1260-455e-8120-ea89badc7eaf"
+			// Deck creation and duplicate-safe migration (10 distinct cards x 4 copies = 40)
+			cards40 := make([]string, 0, 40)
+			for c := 0; c < 10; c++ {
+				uid := "5370bad9-1260-455e-8120-ea89badc7ea" + string(rune('a'+c))
+				for copyIdx := 0; copyIdx < 4; copyIdx++ {
+					cards40 = append(cards40, uid)
+				}
 			}
 			d1, err := store.CreateDeck(ctx, u.ID, "Starter", cards40, 30, true)
 			if err != nil {
