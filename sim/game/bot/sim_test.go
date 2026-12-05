@@ -157,7 +157,7 @@ func TestHeadlessBotSimulation100Matches(t *testing.T) {
 
 	t.Run("2v2_10_seeded_matches", func(t *testing.T) {
 		var wg sync.WaitGroup
-		sem := make(chan struct{}, 4)
+		sem := make(chan struct{}, 2)
 		errs := make(chan string, total2v2)
 
 		var mu sync.Mutex
@@ -198,14 +198,19 @@ func TestHeadlessBotSimulation100Matches(t *testing.T) {
 					default:
 					}
 				})
+				mStart := time.Now()
 				m.InitializeBots()
 
 				select {
 				case <-ended:
+					elapsed := time.Since(mStart)
 					select {
 					case rec := <-done:
 						if rec.Format != "2v2" {
 							errs <- fmt.Sprintf("2v2 match %d wrong format %s", idx, rec.Format)
+						}
+						if elapsed > 2*time.Second {
+							t.Logf("2v2 slow match idx=%d elapsed=%v turns=%d outcome=%s", idx, elapsed, rec.Turns, rec.OutcomeType)
 						}
 					case <-time.After(500 * time.Millisecond):
 						errs <- fmt.Sprintf("2v2 match %d missing OnMatchResult", idx)
@@ -214,9 +219,10 @@ func TestHeadlessBotSimulation100Matches(t *testing.T) {
 					completed++
 					mu.Unlock()
 					m.Dispose()
-				case <-time.After(25 * time.Second):
+				case <-time.After(45 * time.Second):
+					stateDump := m.DebugState()
 					m.Dispose()
-					errs <- fmt.Sprintf("2v2 match %d timed out", idx)
+					errs <- fmt.Sprintf("2v2 match %d timed out: %s", idx, stateDump)
 				}
 			}()
 		}

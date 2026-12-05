@@ -152,10 +152,27 @@ func (c *Controller) enqueue(item workItem) {
 	case c.events <- item:
 	case <-c.stopCh:
 	default:
-		// Drop oldest turn update if queue is full so prompts and recent state always fit.
-		select {
-		case <-c.events:
-		default:
+		// Requeue carefully without dropping workPrompt or workOpening items.
+		var kept []workItem
+		droppedTurn := false
+		for {
+			select {
+			case existing := <-c.events:
+				if !droppedTurn && existing.kind == workTurn {
+					droppedTurn = true
+					continue
+				}
+				kept = append(kept, existing)
+			default:
+				goto drained
+			}
+		}
+	drained:
+		for _, k := range kept {
+			select {
+			case c.events <- k:
+			default:
+			}
 		}
 		select {
 		case c.events <- item:
@@ -1008,8 +1025,12 @@ func (c *Controller) handleTurn(item workItem) {
 		c.triedAttackCreature = make(map[string]bool)
 		c.attemptedPlayCard = nil
 	}
+	cautiousLimit := uint64(60)
+	if view.TeamDuel {
+		cautiousLimit = 48
+	}
 	forceAttack := c.endTurnRejectedTurnID == view.TurnID
-	cautiousBreak := c.cautiousTurns >= 3 || view.TurnID >= 60
+	cautiousBreak := c.cautiousTurns >= 3 || view.TurnID >= cautiousLimit
 	c.mu.Unlock()
 
 	if !c.waitThinking(item.match, item.ref, true) {
@@ -1338,8 +1359,8 @@ func (c *Controller) chooseCombatAction(view *match.BotMatchView, forceAttack bo
 		}
 	}
 
-	// Late-game stalemate protection: if bounce/control mirrors push past Turn 80, commit to attacks directly.
-	if view.TurnID >= 80 {
+	// Late-game stalemate protection: if bounce/control mirrors drag on, commit to attacks directly.
+	if view.TurnID >= 80 || (view.TeamDuel && view.TurnID >= 48) {
 		for _, att := range ready {
 			if !att.CantAttackPlayer && !triedPlayer[att.ID] {
 				return "attack_player", att.ID, targetOpp.Seat
