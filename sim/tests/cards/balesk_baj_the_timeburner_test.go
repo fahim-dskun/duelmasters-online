@@ -53,7 +53,11 @@ func TestBaleskBajTheTimeburner(t *testing.T) {
 
 		action, err := scn.ActionAttackPlayer(player, attacker.ID)
 		require.NoError(t, err)
+		blockerStart, err := scn.MessageCount(opponent)
+		require.NoError(t, err)
 		require.NoError(t, scn.ResolveAttack(player, action.Cards[0].CardID))
+		_, err = scn.WaitForAction(opponent, blockerStart)
+		require.NoError(t, err)
 		require.NoError(t, scn.SubmitAction(opponent, blocker.ID))
 		require.NoError(t, scn.WaitForEventLoop())
 

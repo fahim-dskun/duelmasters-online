@@ -55,6 +55,7 @@ type Match struct {
 	spectators           internal.ConcurrentDictionary[Spectator] `json:"-"`
 	SpectatorRevealHands bool                                     `json:"-"`
 	persistentEffects    map[int]PersistentEffect
+	turnMu               sync.RWMutex
 	Turn                 byte `json:"-"`
 	Started              bool `json:"started"`
 	Visible              bool `json:"visible"`
@@ -207,8 +208,15 @@ func (m *Match) HasStarted() bool {
 }
 
 // IsPlayerTurn returns a boolean based on if it is the specified player's turn
+func (m *Match) currentTurn() byte {
+	m.turnMu.RLock()
+	turn := m.Turn
+	m.turnMu.RUnlock()
+	return turn
+}
+
 func (m *Match) IsPlayerTurn(p *Player) bool {
-	return m.Turn == p.Turn
+	return m.currentTurn() == p.Turn
 }
 
 // allPlayers returns participants in team/seat order. Legacy scenarios may
@@ -251,8 +259,9 @@ func (m *Match) allPlayersReady() bool {
 }
 
 func (m *Match) CurrentPlayer() *PlayerReference {
+	turn := m.currentTurn()
 	for _, p := range m.allPlayers() {
-		if p.Player != nil && p.Player.Turn == m.Turn {
+		if p.Player != nil && p.Player.Turn == turn {
 			return p
 		}
 	}
@@ -1860,7 +1869,10 @@ func (m *Match) BeginNewTurn(repeatTurn ...bool) {
 	}
 	m.Step = &BeginTurnStep{}
 	if len(repeatTurn) == 0 || !repeatTurn[0] || (m.CurrentPlayer() != nil && m.CurrentPlayer().Player.IsEliminated()) {
-		m.Turn = m.nextTurn()
+		next := m.nextTurn()
+		m.turnMu.Lock()
+		m.Turn = next
+		m.turnMu.Unlock()
 		m.turnsPlayed++
 	}
 	current := m.CurrentPlayer()
