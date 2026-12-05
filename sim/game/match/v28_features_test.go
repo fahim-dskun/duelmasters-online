@@ -19,14 +19,14 @@ func init() {
 
 type noopConn struct{}
 
-func (noopConn) SetReadLimit(int64)                    {}
-func (noopConn) SetReadDeadline(time.Time) error       { return nil }
-func (noopConn) SetPongHandler(func(string) error)     {}
-func (noopConn) ReadMessage() (int, []byte, error)     { return 0, nil, nil }
-func (noopConn) SetWriteDeadline(time.Time) error      { return nil }
-func (noopConn) WriteMessage(int, []byte) error        { return nil }
-func (noopConn) WriteJSON(interface{}) error           { return nil }
-func (noopConn) Close() error                          { return nil }
+func (noopConn) SetReadLimit(int64)                {}
+func (noopConn) SetReadDeadline(time.Time) error   { return nil }
+func (noopConn) SetPongHandler(func(string) error) {}
+func (noopConn) ReadMessage() (int, []byte, error) { return 0, nil, nil }
+func (noopConn) SetWriteDeadline(time.Time) error  { return nil }
+func (noopConn) WriteMessage(int, []byte) error    { return nil }
+func (noopConn) WriteJSON(interface{}) error       { return nil }
+func (noopConn) Close() error                      { return nil }
 
 func newTestSocket(hub server.Hub, uid, name string) *server.Socket {
 	return server.NewSocket(noopConn{}, hub, uid, name)

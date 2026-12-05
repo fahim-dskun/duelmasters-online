@@ -26,10 +26,14 @@ type Team struct {
 // SeatConfig is ordered as team A seat 1, team A seat 2,
 // team B seat 1, team B seat 2. Decks are private server-side data.
 type SeatConfig struct {
-	UID      string   `json:"userId"`
-	Username string   `json:"username"`
-	Avatar   string   `json:"avatar,omitempty"`
-	Deck     []string `json:"deck"`
+	UID           string   `json:"userId"`
+	AccountID     string   `json:"accountId,omitempty"`
+	Username      string   `json:"username"`
+	Avatar        string   `json:"avatar,omitempty"`
+	Deck          []string `json:"deck"`
+	DeckName      string   `json:"deckName,omitempty"`
+	IsBot         bool     `json:"isBot,omitempty"`
+	BotDifficulty string   `json:"botDifficulty,omitempty"`
 }
 
 type Match struct {
@@ -49,7 +53,7 @@ type Match struct {
 	Player2 *PlayerReference `json:"-"`
 
 	spectators           internal.ConcurrentDictionary[Spectator] `json:"-"`
-	SpectatorRevealHands bool                                       `json:"-"`
+	SpectatorRevealHands bool                                     `json:"-"`
 	persistentEffects    map[int]PersistentEffect
 	Turn                 byte `json:"-"`
 	Started              bool `json:"started"`
@@ -74,6 +78,18 @@ type Match struct {
 	decisionPaused       bool
 	decisionWake         chan struct{}
 	disconnectPauseCount int
+	botThinkingSeat      byte
+	botThinkingName      string
+
+	botDelayMinMs          int
+	botDelayMaxMs          int
+	botSeed                int64
+	allowBotOnly           bool
+	isTutorial             bool
+	disableDecisionTimeout bool
+	skipOpening            bool
+	scriptedOpenings       [4]*ScriptedOpening
+	revokedSpectators      map[string]bool
 
 	chatMu       sync.Mutex
 	chatHistory  []server.ChatMessage
@@ -861,12 +877,14 @@ func (m *Match) resignPlayer(p *PlayerReference) {
 		return
 	}
 	if !m.TeamDuel {
+		p.Resigned = true
 		opp := m.PairedOpponent(p.Player)
 		if opp != nil {
-			m.End(opp, fmt.Sprintf("%s won by opponent resigning.", opp.Username()))
+			m.endMatchWithOutcome(opp, fmt.Sprintf("%s won by opponent resigning.", opp.Username()), "surrender", false)
 		}
 		return
 	}
+	p.Resigned = true
 	already, teamEliminated, winnerTeam := m.eliminateState(p.Player)
 	if already || m.IsEnding() {
 		return
@@ -884,8 +902,14 @@ func (m *Match) resignPlayer(p *PlayerReference) {
 		if winner != nil {
 			winMsg = fmt.Sprintf("%s's team won by opponent resigning.", winner.Username())
 		}
-		m.End(winner, winMsg)
+		m.endMatchWithOutcome(winner, winMsg, "surrender", false)
 		return
+	}
+	if m.HasBots() && !m.allowBotOnly {
+		m.checkAbandonmentWhenNoHumans()
+		if m.IsEnding() {
+			return
+		}
 	}
 	m.eventloop.schedule(func() {
 		if m.IsEnding() {
@@ -924,6 +948,10 @@ func (m *Match) End(winner *Player, winnerStr string) {
 }
 
 func (m *Match) endMatch(winner *Player, winnerStr string, wonByDisconnect bool) {
+	m.endMatchWithOutcome(winner, winnerStr, "", wonByDisconnect)
+}
+
+func (m *Match) endMatchWithOutcome(winner *Player, winnerStr string, outcomeType string, wonByDisconnect bool) {
 
 	logrus.Debugf("Attempting to end match %s", m.ID)
 
@@ -936,14 +964,18 @@ func (m *Match) endMatch(winner *Player, winnerStr string, wonByDisconnect bool)
 	m.notifyMatchEnded()
 
 	if m.Started {
-		duel, matchResultGenerated := m.SaveMatchHistory(winner, wonByDisconnect)
+		duel, record, matchResultGenerated := m.saveMatchHistoryWithOutcome(winner, wonByDisconnect, outcomeType)
 
 		m.Broadcast(server.WarningMessage{
 			Header:  "error",
 			Message: winnerStr,
 		})
 
-		m.Broadcast(m.newDuelFinishedMessage(duel, matchResultGenerated))
+		m.Broadcast(m.newDuelFinishedMessageWithRecord(duel, matchResultGenerated, record))
+
+		if m.system != nil && m.system.OnMatchResult != nil && !m.isTutorial && (matchResultGenerated || record.WinnerTeam >= 0) {
+			m.system.OnMatchResult(record)
+		}
 	}
 
 	m.Dispose()
@@ -951,17 +983,25 @@ func (m *Match) endMatch(winner *Player, winnerStr string, wonByDisconnect bool)
 }
 
 func (m *Match) SaveMatchHistory(winner *Player, wonByDisconnect bool) (DuelRecord, bool) {
+	duel, _, generated := m.saveMatchHistoryWithOutcome(winner, wonByDisconnect, "")
+	return duel, generated
+}
+
+func (m *Match) saveMatchHistoryWithOutcome(winner *Player, wonByDisconnect bool, outcomeType string) (DuelRecord, MatchResultRecord, bool) {
 	duel := m.newDuelRecord(winner, wonByDisconnect, time.Now().Unix())
+	record := m.buildMatchResultRecord(duel, outcomeType)
 	if !shouldGenerateMatchResult(duel) {
 		logrus.WithFields(logrus.Fields{
 			"match_id":         duel.UID,
 			"duration_seconds": duel.Ended - duel.Started,
 		}).Info("Skipping duel match result because it did not meet the minimum duration")
-		return duel, false
+		return duel, record, false
 	}
 
-	m.sendMatchResultWebhook(duel)
-	return duel, true
+	if !m.isTutorial && !m.HasBots() {
+		m.sendMatchResultWebhook(duel)
+	}
+	return duel, record, true
 }
 
 func (m *Match) newDuelRecord(winner *Player, wonByDisconnect bool, endedAt int64) DuelRecord {
@@ -1023,9 +1063,28 @@ func shouldGenerateMatchResult(duel DuelRecord) bool {
 }
 
 func (m *Match) newDuelFinishedMessage(duel DuelRecord, matchResultGenerated bool) server.DuelFinishedMessage {
+	return m.newDuelFinishedMessageWithRecord(duel, matchResultGenerated, m.buildMatchResultRecord(duel, ""))
+}
+
+func (m *Match) newDuelFinishedMessageWithRecord(duel DuelRecord, matchResultGenerated bool, record MatchResultRecord) server.DuelFinishedMessage {
 	durationSeconds := duel.Ended - duel.Started
 	if durationSeconds < 0 {
 		durationSeconds = 0
+	}
+
+	participants := make([]server.DuelFinishedParticipant, 0, len(record.Participants))
+	for _, p := range record.Participants {
+		participants = append(participants, server.DuelFinishedParticipant{
+			Seat:           p.Seat,
+			Team:           p.Team,
+			UID:            p.ParticipantUID,
+			Username:       p.Username,
+			Avatar:         p.AvatarID,
+			IsBot:          p.IsBot,
+			BotDifficulty:  p.BotDifficulty,
+			DeckName:       p.DeckName,
+			PersonalResult: p.PersonalResult,
+		})
 	}
 
 	return server.DuelFinishedMessage{
@@ -1037,6 +1096,11 @@ func (m *Match) newDuelFinishedMessage(duel DuelRecord, matchResultGenerated boo
 		WonByDisconnect:      duel.WonByDisconnect,
 		Turns:                duel.Turns,
 		DurationSeconds:      durationSeconds,
+		Format:               record.Format,
+		Category:             record.Category,
+		OutcomeType:          record.OutcomeType,
+		EndedAt:              record.EndedAt.UnixMilli(),
+		Participants:         participants,
 	}
 }
 
@@ -1207,6 +1271,8 @@ func (m *Match) BroadcastState() {
 		st.Username = p.Username
 		st.Avatar = p.Avatar
 		st.Color = p.Color
+		st.IsBot = p.IsBot
+		st.BotDifficulty = p.BotDifficulty
 		rawStates[p] = &st
 	}
 
@@ -1246,6 +1312,9 @@ func (m *Match) BroadcastState() {
 			DecisionPaused:      snap.decisionPaused,
 			DecisionSeat:        snap.decisionSeat,
 			DecisionUsername:    snap.decisionUsername,
+			BotThinkingSeat:     snap.botThinkingSeat,
+			BotThinkingName:     snap.botThinkingName,
+			IsTutorial:          m.isTutorial,
 			DisconnectedPlayers: disconnected,
 			TeamIndex:           m.teamForPlayer(p.Player),
 		}
@@ -1287,6 +1356,9 @@ func (m *Match) BroadcastState() {
 			DecisionPaused:        snap.decisionPaused,
 			DecisionSeat:          snap.decisionSeat,
 			DecisionUsername:      snap.decisionUsername,
+			BotThinkingSeat:       snap.botThinkingSeat,
+			BotThinkingName:       snap.botThinkingName,
+			IsTutorial:            m.isTutorial,
 			DisconnectedPlayers:   disconnected,
 			Me:                    playerStateFromCache(rawStates, a, revealSpectatorHands),
 			Opponent:              playerStateFromCache(rawStates, b, revealSpectatorHands),
@@ -1361,6 +1433,12 @@ func (m *Match) ActionWarning(p *Player, message string) {
 		Header:  "action_error",
 		Message: message,
 	})
+	if ref := m.PlayerRef(p); ref != nil && ref.IsBot && ref.BotDriver != nil {
+		if pending := p.pendingAction(); pending != nil {
+			view := m.BuildBotView(p.Turn)
+			ref.BotDriver.OnPrompt(m, ref, pending, view)
+		}
+	}
 }
 
 // DefaultActionWarning sends an action warning with a predefined message
@@ -1369,6 +1447,12 @@ func (m *Match) DefaultActionWarning(p *Player) {
 		Header:  "action_error",
 		Message: "Your selection of cards does not fulfill the requirements",
 	})
+	if ref := m.PlayerRef(p); ref != nil && ref.IsBot && ref.BotDriver != nil {
+		if pending := p.pendingAction(); pending != nil {
+			view := m.BuildBotView(p.Turn)
+			ref.BotDriver.OnPrompt(m, ref, pending, view)
+		}
+	}
 }
 
 // HandleFx ...
@@ -1482,6 +1566,13 @@ func (m *Match) enrichBattlezoneCardStates(src []*Card, states []server.CardStat
 
 func (m *Match) openPrompt(player *Player, msg interface{}) {
 	promptID := player.openAction(msg)
+	ref := m.PlayerRef(player)
+	if ref != nil && ref.IsBot && ref.BotDriver != nil {
+		view := m.BuildBotView(player.Turn)
+		m.beginDecision(player, promptID)
+		ref.BotDriver.OnPrompt(m, ref, msg, view)
+		return
+	}
 	m.sendToPlayer(player, msg)
 	m.beginDecision(player, promptID)
 }
@@ -1732,7 +1823,7 @@ func (m *Match) Start() {
 	m.Started = true
 	m.startedAt = time.Now().Unix()
 	m.joinMu.Unlock()
-	if m.arenaRules && !m.playOpening() {
+	if m.arenaRules && !m.skipOpening && !m.playOpening() {
 		return
 	}
 	if m.IsEnding() {
@@ -1755,6 +1846,7 @@ func (m *Match) Start() {
 	for _, p := range m.allPlayers() {
 		p.Player.DrawCards(5)
 	}
+	m.applyScriptedOpenings()
 	m.Chat("Server", "The duel has begun!")
 	m.BeginNewTurn()
 }
@@ -1902,6 +1994,9 @@ func (m *Match) ChargeStep() {
 	ctx := NewContext(m, m.Step)
 
 	m.HandleFx(ctx)
+	if !m.IsEnding() {
+		m.notifyActiveBotForTurn()
+	}
 
 }
 
@@ -1946,8 +2041,12 @@ func (m *Match) endTurn(expired bool) {
 
 	m.HandleFx(ctx)
 
-	if !m.IsEnding() && (!ctx.cancel || expired) {
-		m.EndStep()
+	if !m.IsEnding() {
+		if !ctx.cancel || expired {
+			m.EndStep()
+		} else {
+			m.notifyActiveBotForTurn()
+		}
 	}
 
 }
@@ -1957,6 +2056,11 @@ func (m *Match) ChargeMana(p *PlayerReference, cardID string) {
 	if p == nil || !m.Started || m.IsEnding() || !m.IsPlayerTurn(p.Player) {
 		return
 	}
+	defer func() {
+		if !m.IsEnding() {
+			m.notifyActiveBotForTurn()
+		}
+	}()
 
 	if p.Player.HasChargedMana {
 		Warn(p, "You have already charged mana this round")
@@ -1981,6 +2085,11 @@ func (m *Match) PlayCard(p *PlayerReference, cardID string) {
 	if p == nil || !m.Started || m.IsEnding() || !m.IsPlayerTurn(p.Player) || p.Player.IsEliminated() {
 		return
 	}
+	defer func() {
+		if !m.IsEnding() && !p.Player.IsEliminated() {
+			m.notifyActiveBotForTurn()
+		}
+	}()
 	if _, err := p.Player.GetCard(cardID, HAND); err != nil {
 		Warn(p, "You can only play cards from your own hand")
 		return
@@ -2026,6 +2135,11 @@ func (m *Match) attack(p *PlayerReference, cardID string, playerAttack bool, tar
 	if p == nil || !m.Started || m.IsEnding() || !m.IsPlayerTurn(p.Player) || p.Player.IsEliminated() {
 		return
 	}
+	defer func() {
+		if !m.IsEnding() && !p.Player.IsEliminated() {
+			m.notifyActiveBotForTurn()
+		}
+	}()
 	card, err := p.Player.GetCard(cardID, BATTLEZONE)
 	if err != nil {
 		Warn(p, "The creature you tried to attack with is not in the battlezone")
@@ -2073,6 +2187,11 @@ func (m *Match) TapAbility(p *PlayerReference, cardID string) {
 	if p == nil || !m.Started || m.IsEnding() || !m.IsPlayerTurn(p.Player) || p.Player.IsEliminated() {
 		return
 	}
+	defer func() {
+		if !m.IsEnding() && !p.Player.IsEliminated() {
+			m.notifyActiveBotForTurn()
+		}
+	}()
 	_, err := p.Player.GetCard(cardID, BATTLEZONE)
 
 	if err != nil {
@@ -2456,7 +2575,7 @@ func (m *Match) handleGraceExpired(p *PlayerReference) {
 	connectedActive := 0
 	pendingOtherGrace := 0
 	for _, other := range m.allPlayers() {
-		if other == p || (other.Player != nil && other.Player.IsEliminated()) {
+		if other == p || (!m.allowBotOnly && other.IsBot) || (other.Player != nil && other.Player.IsEliminated()) {
 			continue
 		}
 		if other.Socket != nil {
@@ -2570,7 +2689,7 @@ func (m *Match) onSocketClose(s *server.Socket) {
 			return
 		}
 		for _, other := range m.allPlayers() {
-			if other.Socket != nil {
+			if other.Socket != nil && (!other.IsBot || m.allowBotOnly) {
 				return
 			}
 		}
@@ -2701,6 +2820,8 @@ func (m *Match) joinSocket(s *server.Socket) {
 		}
 		player := NewPlayer(m, turn)
 		ref = NewPlayerReference(player, s)
+		ref.AccountID = seat.AccountID
+		ref.DeckName = seat.DeckName
 		if seat.Avatar != "" {
 			ref.Avatar = seat.Avatar
 		}
@@ -2739,6 +2860,14 @@ func (m *Match) joinSocket(s *server.Socket) {
 	}
 	// Spectators may connect during the lobby, before the final player joins.
 	// The first BroadcastState after Start will populate their board.
+	if m.revokedSpectators != nil && m.revokedSpectators[s.User.UID] {
+		s.Send(server.WarningMessage{
+			Header:  "error",
+			Message: "You were removed from this room by the host.",
+		})
+		go s.Close()
+		return
+	}
 	if !m.Started {
 		m.spectators.Add(s.User.UID, &Spectator{UID: s.User.UID,
 			Username: s.User.Username, Avatar: s.User.Avatar, Color: s.User.Color, Socket: s, LastPong: time.Now().Unix()})
@@ -2780,6 +2909,10 @@ func (p *PlayerReference) Dispose() {
 
 	if p.Socket != nil {
 		p.Socket.Close()
+	}
+
+	if p.BotDriver != nil {
+		p.BotDriver.Stop()
 	}
 }
 

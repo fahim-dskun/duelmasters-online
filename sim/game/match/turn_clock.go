@@ -411,6 +411,8 @@ type timerSnapshot struct {
 	decisionPaused      bool
 	decisionSeat        byte
 	decisionUsername    string
+	botThinkingSeat     byte
+	botThinkingName     string
 }
 
 func (m *Match) snapshotTimers(now int64) timerSnapshot {
@@ -456,6 +458,8 @@ func (m *Match) snapshotTimers(now int64) timerSnapshot {
 		decisionPaused:      m.decisionPaused,
 		decisionSeat:        decisionSeat,
 		decisionUsername:    decisionUsername,
+		botThinkingSeat:     m.botThinkingSeat,
+		botThinkingName:     m.botThinkingName,
 	}
 }
 
@@ -473,6 +477,8 @@ func (m *Match) timerSyncMessage(disconnected []server.DisconnectedPlayerState) 
 		DecisionPaused:      snap.decisionPaused,
 		DecisionSeat:        snap.decisionSeat,
 		DecisionUsername:    snap.decisionUsername,
+		BotThinkingSeat:     snap.botThinkingSeat,
+		BotThinkingName:     snap.botThinkingName,
 		DisconnectedPlayers: disconnected,
 	}
 }

@@ -11,7 +11,8 @@ import (
 )
 
 type MatchSystem struct {
-	Matches internal.ConcurrentDictionary[Match]
+	Matches       internal.ConcurrentDictionary[Match]
+	OnMatchResult func(MatchResultRecord)
 }
 
 // MatchSummary is the server-to-server representation of a live match. It

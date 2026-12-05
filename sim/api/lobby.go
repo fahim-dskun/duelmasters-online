@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"duel-masters/game/match"
+	"duel-masters/internal"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/ventu-io/go-shortid"
@@ -39,20 +40,26 @@ const (
 // lobbySeat is a player waiting in or playing a room. Decks stay on the server
 // until the match is created and are never exposed through the public room view.
 type lobbySeat struct {
-	UID      string
-	Username string
-	Avatar   string
-	Deck     []string
-	Ready    bool
-	JoinedAt time.Time
+	UID           string
+	AccountID     string
+	Username      string
+	Avatar        string
+	Deck          []string
+	DeckName      string
+	Ready         bool
+	IsBot         bool
+	BotDifficulty string
+	BotDeckID     string
+	JoinedAt      time.Time
 }
 
 type lobbySpectator struct {
-	UID      string
-	Username string
-	Avatar   string
-	LastDeck []string
-	JoinedAt time.Time
+	UID       string
+	AccountID string
+	Username  string
+	Avatar    string
+	LastDeck  []string
+	JoinedAt  time.Time
 }
 
 type lobbySwapRequest struct {
@@ -72,24 +79,28 @@ type closedRoomNotice struct {
 // lobbyRoom is an in-memory room that persists across matches until everyone
 // leaves or the lobby becomes inactive.
 type lobbyRoom struct {
-	ID                   string
-	Name                 string
-	Mode                 string
-	Public               bool
-	TurnTimer            string
-	TurnDuration         time.Duration
-	AllowSpectators      bool
-	SpectatorRevealHands bool
-	MaxSpectators        int
-	HostID               string
-	CreatedAt            time.Time
-	LastActivityAt       time.Time
-	Seats                [4]*lobbySeat
-	Spectators           []*lobbySpectator
-	PendingSwap          *lobbySwapRequest
-	Started              bool
-	MatchID              string
-	StartedAt            time.Time
+	ID                     string
+	Name                   string
+	Mode                   string
+	Public                 bool
+	TurnTimer              string
+	TurnDuration           time.Duration
+	AllowSpectators        bool
+	SpectatorRevealHands   bool
+	MaxSpectators          int
+	AllowHumansReplaceBots bool
+	CreatorIP              string
+	HostID                 string
+	CreatedAt              time.Time
+	LastActivityAt         time.Time
+	Seats                  [4]*lobbySeat
+	Spectators             []*lobbySpectator
+	PendingSwap            *lobbySwapRequest
+	KickedNotices          map[string]string
+	RevokedAccounts        map[string]time.Time
+	Started                bool
+	MatchID                string
+	StartedAt              time.Time
 }
 
 func (r *lobbyRoom) maxPlayers() int {
@@ -130,17 +141,22 @@ type Lobby struct {
 	mu            sync.Mutex
 	rooms         map[string]*lobbyRoom
 	closedNotices map[string]closedRoomNotice
+	cfg           internal.RuntimeConfig
 }
 
 type lobbySeatView struct {
-	Seat     int    `json:"seat"`
-	Team     int    `json:"team"`
-	Username string `json:"username,omitempty"`
-	Avatar   string `json:"avatar,omitempty"`
-	Occupied bool   `json:"occupied"`
-	Ready    bool   `json:"ready"`
-	IsHost   bool   `json:"isHost"`
-	IsYou    bool   `json:"isYou"`
+	Seat          int    `json:"seat"`
+	Team          int    `json:"team"`
+	Username      string `json:"username,omitempty"`
+	Avatar        string `json:"avatar,omitempty"`
+	Occupied      bool   `json:"occupied"`
+	Ready         bool   `json:"ready"`
+	IsHost        bool   `json:"isHost"`
+	IsYou         bool   `json:"isYou"`
+	IsBot         bool   `json:"isBot,omitempty"`
+	BotDifficulty string `json:"botDifficulty,omitempty"`
+	BotDeckID     string `json:"botDeckId,omitempty"`
+	DeckName      string `json:"deckName,omitempty"`
 }
 
 type lobbySpectatorView struct {
@@ -167,17 +183,21 @@ type lobbyRoomView struct {
 	TurnDurationSeconds      int                  `json:"turnDurationSeconds"`
 	AllowSpectators          bool                 `json:"allowSpectators"`
 	SpectatorRevealHands     bool                 `json:"spectatorRevealHands"`
+	AllowHumansReplaceBots   bool                 `json:"allowHumansReplaceBots"`
 	MaxSpectators            int                  `json:"maxSpectators"`
 	MaxPlayers               int                  `json:"maxPlayers"`
 	Started                  bool                 `json:"started"`
 	MatchID                  string               `json:"matchId,omitempty"`
 	Expired                  bool                 `json:"expired,omitempty"`
+	Kicked                   bool                 `json:"kicked,omitempty"`
 	ClosedReason             string               `json:"closedReason,omitempty"`
 	InactivityWarningSeconds int                  `json:"inactivityWarningSeconds,omitempty"`
 	Seats                    []lobbySeatView      `json:"seats"`
 	Spectators               []lobbySpectatorView `json:"spectators"`
 	SpectatorCount           int                  `json:"spectatorCount"`
 	PlayerCount              int                  `json:"playerCount"`
+	HumanCount               int                  `json:"humanCount"`
+	BotCount                 int                  `json:"botCount"`
 	YourSeat                 int                  `json:"yourSeat"`
 	YourRole                 string               `json:"yourRole,omitempty"`
 	IsSpectator              bool                 `json:"isSpectator,omitempty"`
@@ -198,9 +218,14 @@ type lobbySession struct {
 }
 
 func newLobby() *Lobby {
+	return newLobbyWithConfig(internal.LoadRuntimeConfig())
+}
+
+func newLobbyWithConfig(cfg internal.RuntimeConfig) *Lobby {
 	return &Lobby{
 		rooms:         make(map[string]*lobbyRoom),
 		closedNotices: make(map[string]closedRoomNotice),
+		cfg:           cfg,
 	}
 }
 
@@ -226,16 +251,20 @@ func (l *Lobby) touchRoomLocked(room *lobbyRoom, now time.Time) {
 }
 
 type createRoomOptions struct {
-	Username             string
-	Avatar               string
-	Deck                 []string
-	Mode                 string
-	Public               bool
-	TurnTimer            string
-	TurnDuration         time.Duration
-	AllowSpectators      bool
-	SpectatorRevealHands bool
-	MaxSpectators        int
+	AccountID              string
+	CreatorIP              string
+	Username               string
+	Avatar                 string
+	Deck                   []string
+	DeckName               string
+	Mode                   string
+	Public                 bool
+	TurnTimer              string
+	TurnDuration           time.Duration
+	AllowSpectators        bool
+	SpectatorRevealHands   bool
+	AllowHumansReplaceBots bool
+	MaxSpectators          int
 }
 
 func (l *Lobby) createWithOptions(opts createRoomOptions) (*lobbyRoom, *lobbySeat) {
@@ -272,26 +301,32 @@ func (l *Lobby) createWithOptions(opts createRoomOptions) (*lobbyRoom, *lobbySea
 	avatar := normalizeAvatar(opts.Avatar)
 	deck := cloneDeck(opts.Deck)
 	seat := &lobbySeat{
-		UID:      "u-" + randomID(),
-		Username: opts.Username,
-		Avatar:   avatar,
-		Deck:     deck,
-		Ready:    len(deck) == roomDeckSize,
-		JoinedAt: now,
+		UID:       "u-" + randomID(),
+		AccountID: opts.AccountID,
+		Username:  opts.Username,
+		Avatar:    avatar,
+		Deck:      deck,
+		DeckName:  strings.TrimSpace(opts.DeckName),
+		Ready:     len(deck) == roomDeckSize,
+		JoinedAt:  now,
 	}
 	room := &lobbyRoom{
-		ID:                   id,
-		Name:                 fmt.Sprintf("%s's %s room", opts.Username, mode),
-		Mode:                 mode,
-		Public:               opts.Public,
-		TurnTimer:            timerPreset,
-		TurnDuration:         timerDur,
-		AllowSpectators:      opts.AllowSpectators,
-		SpectatorRevealHands: opts.SpectatorRevealHands,
-		MaxSpectators:        maxSpecs,
-		HostID:               seat.UID,
-		CreatedAt:            now,
-		LastActivityAt:       now,
+		ID:                     id,
+		Name:                   fmt.Sprintf("%s's %s room", opts.Username, mode),
+		Mode:                   mode,
+		Public:                 opts.Public,
+		TurnTimer:              timerPreset,
+		TurnDuration:           timerDur,
+		AllowSpectators:        opts.AllowSpectators,
+		SpectatorRevealHands:   opts.SpectatorRevealHands,
+		AllowHumansReplaceBots: opts.AllowHumansReplaceBots,
+		MaxSpectators:          maxSpecs,
+		CreatorIP:              opts.CreatorIP,
+		HostID:                 seat.UID,
+		KickedNotices:          make(map[string]string),
+		RevokedAccounts:        make(map[string]time.Time),
+		CreatedAt:              now,
+		LastActivityAt:         now,
 	}
 	room.Seats[0] = seat
 	l.rooms[id] = room
@@ -300,18 +335,22 @@ func (l *Lobby) createWithOptions(opts createRoomOptions) (*lobbyRoom, *lobbySea
 
 // PublicRoomSummary deliberately omits tokens, decks, seat IDs and match data.
 type publicRoomSummary struct {
-	ID                  string `json:"id"`
-	Name                string `json:"name"`
-	Mode                string `json:"mode"`
-	TurnTimer           string `json:"turnTimer"`
-	TurnDurationSeconds int    `json:"turnDurationSeconds"`
-	HostAvatar          string `json:"hostAvatar,omitempty"`
-	AllowSpectators     bool   `json:"allowSpectators"`
-	SpectatorCount      int    `json:"spectatorCount"`
-	MaxSpectators       int    `json:"maxSpectators"`
-	PlayerCount         int    `json:"playerCount"`
-	MaxPlayers          int    `json:"maxPlayers"`
-	CreatedAt           int64  `json:"createdAt"`
+	ID                     string   `json:"id"`
+	Name                   string   `json:"name"`
+	Mode                   string   `json:"mode"`
+	TurnTimer              string   `json:"turnTimer"`
+	TurnDurationSeconds    int      `json:"turnDurationSeconds"`
+	HostAvatar             string   `json:"hostAvatar,omitempty"`
+	AllowSpectators        bool     `json:"allowSpectators"`
+	AllowHumansReplaceBots bool     `json:"allowHumansReplaceBots"`
+	SpectatorCount         int      `json:"spectatorCount"`
+	MaxSpectators          int      `json:"maxSpectators"`
+	PlayerCount            int      `json:"playerCount"`
+	HumanCount             int      `json:"humanCount"`
+	BotCount               int      `json:"botCount"`
+	BotDifficulties        []string `json:"botDifficulties,omitempty"`
+	MaxPlayers             int      `json:"maxPlayers"`
+	CreatedAt              int64    `json:"createdAt"`
 }
 
 func (l *Lobby) publicRooms() []publicRoomSummary {
@@ -320,8 +359,11 @@ func (l *Lobby) publicRooms() []publicRoomSummary {
 	l.pruneLocked(time.Now())
 	result := make([]publicRoomSummary, 0)
 	for _, room := range l.rooms {
-		count := occupiedSeats(room)
-		if !room.Public || room.Started || count == 0 || count >= room.maxPlayers() {
+		humans := occupiedHumanSeats(room)
+		bots, botDiffs := roomBotSummary(room)
+		count := humans + bots
+		hasJoinableSlot := count < room.maxPlayers() || (room.AllowHumansReplaceBots && bots > 0)
+		if !room.Public || room.Started || humans == 0 || !hasJoinableSlot {
 			continue
 		}
 		hostAvatar := ""
@@ -331,18 +373,22 @@ func (l *Lobby) publicRooms() []publicRoomSummary {
 			hostAvatar = hostSpec.Avatar
 		}
 		result = append(result, publicRoomSummary{
-			ID:                  room.ID,
-			Name:                room.Name,
-			Mode:                room.Mode,
-			TurnTimer:           room.TurnTimer,
-			TurnDurationSeconds: int(room.TurnDuration / time.Second),
-			HostAvatar:          hostAvatar,
-			AllowSpectators:     room.AllowSpectators,
-			SpectatorCount:      len(room.Spectators),
-			MaxSpectators:       room.MaxSpectators,
-			PlayerCount:         count,
-			MaxPlayers:          room.maxPlayers(),
-			CreatedAt:           room.CreatedAt.Unix(),
+			ID:                     room.ID,
+			Name:                   room.Name,
+			Mode:                   room.Mode,
+			TurnTimer:              room.TurnTimer,
+			TurnDurationSeconds:    int(room.TurnDuration / time.Second),
+			HostAvatar:             hostAvatar,
+			AllowSpectators:        room.AllowSpectators,
+			AllowHumansReplaceBots: room.AllowHumansReplaceBots,
+			SpectatorCount:         len(room.Spectators),
+			MaxSpectators:          room.MaxSpectators,
+			PlayerCount:            count,
+			HumanCount:             humans,
+			BotCount:               bots,
+			BotDifficulties:        botDiffs,
+			MaxPlayers:             room.maxPlayers(),
+			CreatedAt:              room.CreatedAt.Unix(),
 		})
 	}
 	sort.Slice(result, func(i, j int) bool {
@@ -394,7 +440,7 @@ func (l *Lobby) resetAfterMatch(roomID, matchID string) {
 	room.LastActivityAt = time.Now()
 	for i := 0; i < len(room.Seats); i++ {
 		if room.Seats[i] != nil {
-			room.Seats[i].Ready = false
+			room.Seats[i].Ready = room.Seats[i].IsBot && len(room.Seats[i].Deck) == roomDeckSize
 		}
 	}
 }
@@ -430,6 +476,7 @@ func (l *Lobby) viewLocked(room *lobbyRoom, viewerID string) lobbyRoomView {
 		TurnDurationSeconds:      int(room.TurnDuration / time.Second),
 		AllowSpectators:          room.AllowSpectators,
 		SpectatorRevealHands:     room.SpectatorRevealHands,
+		AllowHumansReplaceBots:   room.AllowHumansReplaceBots,
 		MaxSpectators:            room.MaxSpectators,
 		MaxPlayers:               maxPlayers,
 		Started:                  room.Started,
@@ -453,10 +500,19 @@ func (l *Lobby) viewLocked(room *lobbyRoom, viewerID string) lobbyRoomView {
 			seatView.Username = seat.Username
 			seatView.Avatar = seat.Avatar
 			seatView.Occupied = true
-			seatView.Ready = seat.Ready && len(seat.Deck) == roomDeckSize
-			seatView.IsHost = seat.UID == room.HostID
+			seatView.Ready = (seat.IsBot || seat.Ready) && len(seat.Deck) == roomDeckSize
+			seatView.IsHost = !seat.IsBot && seat.UID == room.HostID
 			seatView.IsYou = viewerID != "" && seat.UID == viewerID
+			seatView.IsBot = seat.IsBot
+			seatView.BotDifficulty = seat.BotDifficulty
+			seatView.BotDeckID = seat.BotDeckID
+			seatView.DeckName = seat.DeckName
 			view.PlayerCount++
+			if seat.IsBot {
+				view.BotCount++
+			} else {
+				view.HumanCount++
+			}
 			if seatView.IsYou {
 				view.YourSeat = i + 1
 				view.YourRole = "player"
@@ -578,6 +634,55 @@ func occupiedSeats(room *lobbyRoom) int {
 	return count
 }
 
+func occupiedHumanSeats(room *lobbyRoom) int {
+	count := 0
+	for i := 0; i < room.maxPlayers(); i++ {
+		if room.Seats[i] != nil && !room.Seats[i].IsBot {
+			count++
+		}
+	}
+	return count
+}
+
+func roomBotSummary(room *lobbyRoom) (int, []string) {
+	count := 0
+	var diffs []string
+	seen := map[string]bool{}
+	for i := 0; i < room.maxPlayers(); i++ {
+		s := room.Seats[i]
+		if s != nil && s.IsBot {
+			count++
+			if s.BotDifficulty != "" && !seen[s.BotDifficulty] {
+				seen[s.BotDifficulty] = true
+				diffs = append(diffs, s.BotDifficulty)
+			}
+		}
+	}
+	return count, diffs
+}
+
+func (l *Lobby) totalActiveBotsLocked() int {
+	total := 0
+	for _, r := range l.rooms {
+		b, _ := roomBotSummary(r)
+		total += b
+	}
+	return total
+}
+
+func (l *Lobby) roomsForIPLocked(ip string) int {
+	if ip == "" {
+		return 0
+	}
+	count := 0
+	for _, r := range l.rooms {
+		if r.CreatorIP == ip {
+			count++
+		}
+	}
+	return count
+}
+
 func clearPendingSwapForUID(room *lobbyRoom, uid string) {
 	if room.PendingSwap != nil && (room.PendingSwap.FromUID == uid || room.PendingSwap.ToUID == uid) {
 		room.PendingSwap = nil
@@ -587,7 +692,7 @@ func clearPendingSwapForUID(room *lobbyRoom, uid string) {
 func promoteHostLocked(room *lobbyRoom) {
 	room.HostID = ""
 	for i := 0; i < room.maxPlayers(); i++ {
-		if seat := room.Seats[i]; seat != nil {
+		if seat := room.Seats[i]; seat != nil && !seat.IsBot {
 			room.HostID = seat.UID
 			room.Name = seat.Username + "'s " + room.Mode + " room"
 			return
@@ -758,6 +863,17 @@ func (api *API) requireRoomSession(w http.ResponseWriter, r *http.Request, roomI
 	}
 	if session.RoomID != roomID {
 		write(w, http.StatusUnauthorized, Json{"message": "Your room session belongs to a different room"})
+		return nil, false
+	}
+	api.lobby.mu.Lock()
+	room := api.lobby.rooms[roomID]
+	var kickedReason string
+	if room != nil && room.KickedNotices != nil {
+		kickedReason = room.KickedNotices[session.ID]
+	}
+	api.lobby.mu.Unlock()
+	if kickedReason != "" {
+		write(w, http.StatusForbidden, Json{"message": kickedReason, "kicked": true})
 		return nil, false
 	}
 	return session, true
