@@ -16,12 +16,12 @@ assert.equal((await fetch(base+'/assets/missing-test.js')).status,404);
 const favicon=await fetch(base+'/arena-icon-v201.png'); assert.equal(favicon.status,200); assert.match(favicon.headers.get('content-type'),/image\/png/); assert.match(source,/arena-icon-v201\.png/);
 assert.equal((await fetch(base+'/api/health',{headers:{Origin:'https://untrusted.example'}})).status,403);
 const cards=await req('/api/cards'); assert.equal(cards.length,health.cards); assert.ok(cards.some(c=>c.text?.length));
-const authMe=await req('/api/auth/me'); assert.equal(authMe.authenticated,false);
+const authMe=await req('/api/auth/me'); assert.equal(authMe.user ?? null, null);
 const premade=await req('/api/decks/templates'); assert.equal(premade.length,11); assert.ok(premade.every(t=>Array.isArray(t.cards)&&t.cards.length===40));
 const encoded=await req('/api/decks/code/encode','POST',{name:premade[0].name,cards:premade[0].cards}); assert.ok(encoded.code.startsWith('DM1:'));
 const decoded=await req('/api/decks/code/decode','POST',{code:encoded.code}); assert.equal(decoded.cards.length,40); assert.equal(decoded.name,premade[0].name);
-const tut=await req('/api/tutorial/start','POST',{lessonId:'mana-summon',username:'SmokeLearner'}); assert.ok(tut.room?.id&&tut.token&&tut.matchId);
-await req('/api/rooms/'+tut.room.id+'/seat','DELETE',undefined,tut.token,204);
+const tut=await req('/api/tutorial/start','POST',{lessonId:'mana-charging',username:'SmokeLearner'},undefined,201); assert.ok(tut.matchId&&tut.duelToken&&tut.lessonId==='mana-charging');
+{ const tws=connect(tut); await tws.waitFor(m=>m.header==='state_update'&&m.state.isTutorial===true); tws.ws.close(); }
 const deck=cards.slice(0,10).flatMap(c=>Array(4).fill(c.uid)); assert.equal(deck.length,40);
 function connect(info) {
   const ws=new WebSocket(base.replace(/^http/,'ws')+'/ws/'+info.matchId+'?duelToken='+encodeURIComponent(info.duelToken));
