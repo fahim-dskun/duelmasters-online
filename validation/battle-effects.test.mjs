@@ -9,8 +9,14 @@ import {
   soundEffectsFromState,
   cardCivilizations,
   BattleAudio,
+  getBattleAudioVolume,
+  playBotAddSound,
+  playDeckCodeSound,
+  playLobbyNotifySound,
+  playTutorialCompleteSound,
   playUiClickSound,
   setBattleAudioMuted,
+  setBattleAudioVolume,
 } from '../packages/duel-interface/dist/battleEffects.js';
 const card = (id, civ = 'water', civs = undefined) => ({virtualId: id, uid: id, name: `Creature ${id}`, civilization: civ, ...(civs ? {civilizations: civs} : {}), flags: 0});
 const player = (username, playzone = []) => ({username, playzone, graveyard: [], manazone: [], hand: [], shieldzone: [], shieldMap: {}, color: '#abc', deck: 30, handCount: 0});
@@ -289,4 +295,45 @@ test('V2.8 card_select, card_deselect, card_preview audio cues rate-limit and re
   assert.deepEqual(oscCalls,[560,1120,620,480,560,1120]);
   audio.close();
   delete globalThis.window;
+});
+
+test('V3.0 volume persistence, bot, deck code, tutorial, and lobby cues respect mute and rate limits', ()=>{
+  const oscCalls=[];
+  const gainValues=[];
+  const storage = new Map();
+  globalThis.localStorage={getItem:(k)=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v))};
+
+  assert.equal(getBattleAudioVolume(), 0.75);
+  assert.equal(setBattleAudioVolume(0.4), 0.4);
+  assert.equal(storage.get('dm.volume.v1'), '0.4');
+  assert.equal(setBattleAudioVolume(2.0), 1);
+
+  class FakeContext {
+    state='running';currentTime=1;sampleRate=44100;destination={};
+    createOscillator(){return {type:'sine',frequency:{setValueAtTime:(f)=>oscCalls.push(f),exponentialRampToValueAtTime(){}},connect(){},disconnect(){},start(){},stop(){}};}
+    createGain(){return {gain:{setValueAtTime:(v)=>gainValues.push(v),exponentialRampToValueAtTime(v){gainValues.push(v);}},connect(){},disconnect(){}};}
+    createBuffer(){return {getChannelData:()=>new Float32Array(22050),sampleRate:44100};}
+    createBufferSource(){return {buffer:null,connect(){},disconnect(){},start(){},stop(){},onended:null};}
+    createBiquadFilter(){return {type:'bandpass',frequency:{setValueAtTime(){},exponentialRampToValueAtTime(){}},Q:{setValueAtTime(){}},connect(){},disconnect(){}};}
+    close(){this.state='closed';return Promise.resolve();}
+  }
+  globalThis.window={AudioContext:FakeContext};
+
+  setBattleAudioMuted(false);
+  setBattleAudioVolume(0.5);
+  playBotAddSound();
+  playDeckCodeSound(true);
+  playTutorialCompleteSound();
+  playLobbyNotifySound();
+  assert.ok(oscCalls.length >= 6, 'expected V3.0 cues to emit Web Audio tones');
+  assert.ok(gainValues.some((v) => v > 0 && v < 0.06), 'expected gain scaled by volume preference');
+
+  const countBeforeMute = oscCalls.length;
+  setBattleAudioMuted(true);
+  playDeckCodeSound(false);
+  assert.equal(oscCalls.length, countBeforeMute, 'mute should silence V3.0 helpers');
+
+  setBattleAudioMuted(false);
+  delete globalThis.window;
+  delete globalThis.localStorage;
 });

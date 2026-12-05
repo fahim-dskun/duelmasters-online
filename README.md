@@ -1,16 +1,17 @@
-# Duel Masters V2.8
+# Duel Masters Online V3.0 BETA (`3.0.0-beta.1`)
 
-**Start here:** [Deployment guide](docs/DEPLOYMENT.md) · [FAQ](FAQ.md) · [V2.8 release notes](docs/V2.8.md) · [Verification report](docs/VERIFICATION.md) · [Asset permissions](docs/ASSETS.md) · [Privacy](PRIVACY.md)
+**Start here:** [V3.0 BETA guide](docs/V3.0-BETA.md) · [Bot Engine](docs/BOT_ENGINE.md) · [Database & Neon setup](docs/DATABASE.md) · [Deployment guide](docs/DEPLOYMENT.md) · [Testing & Benchmarks](docs/TESTING.md) · [FAQ](FAQ.md) · [Verification report](docs/VERIFICATION.md) · [Privacy](PRIVACY.md)
 
-This is a source-only deployment candidate, not a verified live service. Run the GitHub checks and review asset permissions before public distribution.
+**Duel Masters Online V3.0 BETA** expands the browser simulator with **optional Neon PostgreSQL accounts**, **built-in rule-based AI bot opponents (Beginner & Default)** across 1v1 and 2v2, **12 progressive Tutorial Academy lessons**, **11 verified 40-card pre-made decks**, compact **`DM1:` deck import/export**, **persistent match history (up to 10 visible) & categorized stats**, **host moderation (kick)**, **gzip + ETag caching**, and **Cloudflare / Render free-tier optimizations** — while preserving full no-login guest play!
 
-**V2.8 room, timer, avatar, and spectator rules:** See [V2.8 rules and release guide](docs/V2.8.md). New rooms default to Public visibility and the 90-second turn timer, with persistent replay rooms, 20s paused decision prompts, 120s disconnect grace, dynamic battlezone power display, spectator controls, and original anime-inspired avatars.
+> [!IMPORTANT]
+> V3.0 BETA is an active beta release (`3.0.0-beta.1`). All V2.8 multiplayer room, RPS opening, timer, disconnect grace, spectator, and card-engine rules remain intact and tested.
 
-**Arena update (V1.1):** See [ARENA-UPDATE.md](docs/history/ARENA-UPDATE.md) for the new battle UI, effect details, validation and Windows launch steps. Double-click `PLAY.cmd` or `SHARE.cmd` to build on first launch.
+**Arena update (V1.1):** See [ARENA-UPDATE.md](docs/history/ARENA-UPDATE.md) for the battle UI, effect details, validation and Windows launch steps. Double-click `PLAY.cmd` or `SHARE.cmd` to build on first launch.
 
-A multiplayer browser simulator for the [Duel Masters Trading Card Game](<https://duelmasters.fandom.com/wiki/Duel_Masters_(Card_Game)>), with **1v1 Duel** and a cooperative **2v2 Team Combat** mode.
+A browser simulator for the [Duel Masters Trading Card Game](<https://duelmasters.fandom.com/wiki/Duel_Masters_(Card_Game)>), featuring **1v1 Duel**, cooperative **2v2 Team Combat**, **Solo vs Bot**, and **Interactive Tutorial Mode**.
 
-[Project GitHub](https://github.com/fahim-dskun/duelmasters-online) · [Discord community](https://discord.gg/umEpkDB) · [Original upstream repository](https://github.com/sindreslungaard/duel-masters)
+[Project GitHub](https://github.com/fahim-dskun/duelmasters-online) · [Discord community](https://discord.gg/umEpkDB) · [Based on Forked GitHub](https://github.com/sindreslungaard/duel-masters)
 
 ## Custom rules & differences from official Duel Masters
 
@@ -34,7 +35,13 @@ A multiplayer browser simulator for the [Duel Masters Trading Card Game](<https:
 
 The opening RPS selects the starting side only; it does not change team seating or the rest of the duel's turn rotation. The older authenticated developer match API is an exception: it retains its configured starter and untimed behavior for compatibility.
 
-Read the [V2.8 release notes](docs/V2.8.md), [V2.5 notes](docs/V2.5.md), [2v2 development notes (historical)](docs/history/2V2_PROGRESS_REPORT.md) and [FAQ](FAQ.md). Card-specific team interactions and clock-expiry behavior have not been exhaustively verified. See [known limitations](#known-limitations) and the [verification report](docs/VERIFICATION.md).
+| Accounts (optional) | Neon PostgreSQL + Argon2id (`Auth` / `Continue as Guest`), CSRF protection, HttpOnly sessions, and single-use recovery codes. Guests retain full access to multiplayer, bots, tutorials, deck builder, and local storage. |
+| AI Bot Opponents | Pure Go rule-based bots (`beginner` & `default`) running in a dedicated per-match goroutine with hidden-info isolation across 1v1 and 2v2, `"duel-bot"` avatar, RPS opening, and thinking indicator. Zero external AI APIs. |
+| Tutorial Academy | 12 progressive lessons (4 interactive guides + 8 live engine scenarios against the Beginner Bot) with Unlimited turn timer, disabled decision auto-timeouts, and milestone tracking. |
+| Pre-Made Decks & `DM1:` | 11 verified 40-card decks (adapted DM-02/06/08/10 classics + custom mono/multiciv archetypes) plus compact `DM1:` deck import/export and plain-text decklists. |
+| History & Moderation | Up to 10 visible recent matches & separated category win/loss stats (`pvp_1v1`, `pvp_2v2`, `bot_beginner`, `bot_default`, `bot_mixed`, `mixed_teams`; excludes tutorials & `no_contest`); host kick with room-scoped rejoin revocations. |
+
+Read the [V3.0 BETA guide](docs/V3.0-BETA.md), [Bot Engine docs](docs/BOT_ENGINE.md), [Database guide](docs/DATABASE.md), [V2.8 release notes](docs/V2.8.md), [V2.5 notes](docs/V2.5.md), and [FAQ](FAQ.md). Card-specific team interactions have not been exhaustively audited across every set. See [known limitations](#known-limitations) and [TESTING.md](docs/TESTING.md).
 
 ## Credits and AI disclosure
 
@@ -279,9 +286,16 @@ The legacy server-to-server endpoints remain available:
 
 | Endpoint | Auth |
 |---|---|
-| `GET /api/cards` | public |
-| `GET /api/health` | public |
-| `POST /api/rooms` | public: `{ username, avatar?, deck?, mode?, public?, turnTimer?, allowSpectators?, spectatorRevealHands? }` |
+| `GET /api/cards` | public (gzip + `ETag`) |
+| `GET /api/decks/templates` | public (11 verified pre-made 40-card decks) |
+| `POST /api/decks/code/encode` / `decode` | public (`DM1:` codec) |
+| `POST /api/auth/register` / `login` / `logout` / `recover` | public / session cookie + CSRF |
+| `GET /api/auth/me`, `PUT /api/auth/profile` / `password`, `DELETE /api/auth/account` | optional session cookie + CSRF |
+| `GET/POST/PUT/DELETE /api/account/decks*`, `history`, `tutorial`, `migrate` | authenticated session + CSRF |
+| `POST /api/rooms/{id}/bots*`, `POST /api/rooms/{id}/kick` | host room token |
+| `POST /api/tutorial/start` | public (launches Beginner bot tutorial match) |
+| `GET /api/health` | public (`version: "3.0.0-beta.1"`) |
+| `POST /api/rooms` | public: `{ username, avatar?, deck?, mode?, public?, turnTimer?, allowSpectators?, spectatorRevealHands?, allowHumansReplaceBots? }` |
 | `GET /api/rooms/{id}` | public; optional room token reveals your seat, spectator slot, swap status, and deck |
 | `POST /api/rooms/{id}/join` | public: `{ username, avatar?, deck?, spectate? }` |
 | `PUT /api/rooms/{id}/deck` | room token |
@@ -300,20 +314,19 @@ The legacy server-to-server endpoints remain available:
 | `GET /api/matches` | server secret |
 | `GET /ws/{matchId}?duelToken=…` | signed match token |
 
-Room tokens and match tokens are signed with `secret`. Decks are validated on the server and are not exposed in public room responses.
+Room tokens and match tokens are signed with `secret`. Account sessions use HttpOnly hashed session cookies (`dm_session`) and CSRF tokens (`dm_csrf`). Decks are validated on the server and are not exposed in public room responses.
 
 ---
 
 ## Known limitations
 
-- Rooms are in-memory; there is no database or account system.
-- A room link is the only access control. Anyone with the link can take an open seat or spectator slot (when enabled).
+- When `DATABASE_URL` is unset or unreachable, the server automatically runs in **guest-only in-memory mode**; live rooms always reside in server RAM so restarts clear active rooms.
+- Account recovery uses **single-use recovery codes** shown at registration (or regenerated in Account Settings) because no third-party email service is required or configured; losing both your password and all recovery codes prevents recovery.
+- A room link is the primary access control for lobbies; private means unlisted rather than password-locked (hosts can kick unwanted lobby players or spectators).
 - Disconnected players share a cumulative 120-second reconnect grace bank per match; exceeding it forfeits (1v1) or eliminates that player (2v2).
-- The 2v2 format is a house-rule variant, not an official Duel Masters format.
-- The full card catalog has not been audited for every team-targeting interaction.
-- The Go binary does not persist replays or match history.
-- Cloudflare quick tunnels are public and change on every restart.
-- `go test -race` requires a C compiler (MSVC/MinGW or WSL).
+- The 2v2 format is a house-rule variant, not an official Duel Masters format, and the full card catalog has not been exhaustively audited for every team-targeting interaction.
+- Cloudflare quick tunnels generate transient URLs that change on restart (affecting `localStorage` origin scoping unless a custom domain or server account is used).
+- `go test -race` requires a C compiler (GCC/MSVC/MinGW) — runs automatically on Linux in GitHub Actions CI.
 
 ## Contributing
 

@@ -11,6 +11,7 @@ sim/api/webdist/*
 !sim/api/webdist/.gitkeep
 sim/duel-masters
 sim/duel-masters.exe
+/dist/
 validation/arena-harness-dist/
 validation/__pycache__/
 web/public/card-images/*

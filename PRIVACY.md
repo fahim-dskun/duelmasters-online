@@ -1,20 +1,38 @@
-# Privacy and browser storage
+# Privacy, Browser Storage & Optional Accounts
 
-This unofficial simulator has no player accounts or persistent player-profile database.
+Duel Masters Online V3.0 BETA supports both **no-account Guest play** (browser storage only) and **optional server accounts** backed by PostgreSQL (such as Neon Free Tier).
 
-- `dm.nickname.v1`: your display name, stored in your browser's `localStorage`.
-- `dm.avatar.v1`: your selected original avatar ID (`default` by default), stored in your browser's `localStorage`.
-- `dm.decks.v1`: your saved deck library (deck names, IDs and card IDs).
-- `dm.activeDeck.v1`: the selected saved deck ID.
-- `dm.session.v1.<roomId>`: a signed room-seat token used to reconnect after refreshing. Treat it as a credential; do not share it.
-- `dm.lastResult`: a short-lived match result in browser `sessionStorage`.
+## 1. Guest Browser Storage (`localStorage` / `sessionStorage`)
 
-These are browser Web Storage entries, not HTTP cookies, HTTP cache or files written by the host. They are scoped to the website origin (scheme, hostname and port) and browser profile. Tabs on the same origin in the same profile share them; another profile/browser/device normally does not. Clearing site data removes them; private browsing or storage restrictions may prevent persistence. A new temporary Cloudflare URL has a different origin. There is no account sync or server recovery of a lost saved deck library.
+When playing as a Guest without signing in, profile and progression stay strictly in your browser profile for the active site origin:
 
-When you create/join a room or ready a deck, your display name and the selected card list are transmitted to the server. The server holds these room/match copies in RAM to validate decks, manage seats and run games; it does not persist your deck library or nickname as a profile. Restarting the host clears rooms and matches. Public directory responses contain room names (including the host's nickname), room IDs, mode, occupancy and creation time, not decks or tokens. Players with the room link can see room seat names; private means unlisted, not password-protected. Use a game nickname, not identifying personal information.
+- `dm.nickname.v1`: Display name (`localStorage`).
+- `dm.avatar.v1`: Selected original avatar ID (`default` by default, `localStorage`).
+- `dm.decks.v1`: Saved custom/imported deck library (`localStorage`).
+- `dm.activeDeck.v1`: Selected active deck ID (`localStorage`).
+- `dm.history.v1`: Recent local match history (up to 10 newest entries, `localStorage`).
+- `dm.stats.v1`: Separated local lifetime category win/loss counts (`localStorage`).
+- `dm.tutorial.v1`: Local Tutorial Academy completion flags (`localStorage`).
+- `dm.volume.v1` / `dm.battleMuted`: Audio master volume & mute preferences (`localStorage`).
+- `dm.session.v1.<roomId>`: Signed room-seat token used to reconnect to a room/match; treat room links/tokens as credentials.
+- `dm.lastResult`: Short-lived post-duel summary (`sessionStorage`).
 
-The existing engine also supports an optional `duel_result_webhook_url` configuration that sends completed-match metadata, including participating nicknames and selected deck lists, to another service. It is unset in the supplied Render configuration. Leave it unset to keep match copies in RAM only; if enabled, the receiving service may retain this data.
+Clearing site data in your browser removes all local guest storage.
 
-Hosting and network providers may retain connection metadata such as IP addresses and request paths. The site loads external fonts and, by default, card artwork from a third-party host, which may receive standard web request metadata. Discord is an external service with its own rules and privacy policy. This document describes the application code, not a promise about every deployment's logs or third-party services. Operators should review their providers' retention settings and applicable privacy requirements before publishing.
+## 2. Optional Registered Accounts (PostgreSQL)
 
-To remove your saved profile from a browser, open its site settings for this site's origin and clear site data. This also removes room tokens and may prevent rejoining an active seat. Leaving a room is separate from deleting your browser data.
+When `DATABASE_URL` and `AUTH_ENABLED=true` are configured and you choose to register an account:
+
+- **Account Identity**: A random server-generated account ID (`accounts.id`), case-insensitive `username`, customizable `display_name`, and chosen `avatar_id` (existing built-in SVG avatars only).
+- **Passwords & Recovery Codes**: Passwords are hashed using **Argon2id** with unique per-user salts; recovery codes are hashed and single-use. Plaintext passwords and plaintext recovery codes are never stored in PostgreSQL or logged.
+- **Cookies & CSRF**: Authentication issues an `HttpOnly`, `SameSite=Lax` (and `Secure` in production HTTPS) session cookie (`dm_session`) storing only a random token whose SHA-256 hash is stored server-side, paired with a CSRF token cookie (`dm_csrf`) validated on state-changing requests. Sessions expire automatically and rotate on login/password changes.
+- **Persistent User Data**: Saved decks (canonical card UUIDs & quantities up to 30), Tutorial Academy progress, categorized win/loss statistics, and recent match summaries (up to 10 shown per player; clearing history removes your visible history view while preserving lifetime stats). Live turn-by-turn board actions stay in server RAM and are not logged to PostgreSQL.
+- **Account Deletion**: Deleting your account from Account Settings permanently deletes your account, sessions, recovery codes, saved decks, tutorial progress, and personal stats from PostgreSQL (existing shared match records anonymize/unlink cleanly via foreign-key `ON DELETE SET NULL`).
+
+## 3. Multiplayer Rooms, Bots & Telemetry
+
+- Joining or creating a multiplayer room transmits your active display name, avatar ID, and selected 40-card deck list to server memory for validation and gameplay. Restarting the host clears live in-memory rooms and ongoing matches.
+- **Bot & Tutorial Privacy**: Bot matches and Tutorial lessons execute locally inside the Go backend (`zero external AI API calls`) and **never** fire the optional `duel_result_webhook_url`.
+- If a host operator sets `duel_result_webhook_url`, only completed PvP multiplayer matches meeting the duration threshold send summary metadata to that webhook. Official release configs leave this unset.
+
+Hosting/CDN providers (such as Render and Cloudflare) and external asset/community links (card artwork hosts, Google Fonts, Discord) remain subject to those services' respective access logs and privacy policies.

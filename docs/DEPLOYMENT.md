@@ -67,3 +67,45 @@ Deploy the frontend and Go backend together (turn messages now include `turnId`)
 ## V2.8 deployment check
 
 Deploy the frontend and Go backend together (`timer_update`, `chat_history`, room settings, swap, and avatar APIs were added). Rebuild with `BUILD.cmd` or `scripts/build.ps1`; see [V2.8 release notes](V2.8.md). The `/api/health` endpoint reports version `2.8`. Do not deploy while live matches are running.
+
+---
+
+## V3.0 BETA Deployment: Render Free + Neon PostgreSQL + Cloudflare
+
+V3.0 BETA preserves zero-cost deployment on Render Free Tier while adding optional persistent PostgreSQL accounts and Cloudflare custom-domain readiness.
+
+### 1. Render Free Web Service (`render.yaml`)
+
+- **Runtime**: Docker (`./Dockerfile`, port `10000`, `healthCheckPath: /api/health`)
+- **Recommended Free Env Vars** (pre-wired in `render.yaml`):
+  - `APP_ENV=production`
+  - `AUTH_ENABLED=true`
+  - `TRUST_PROXY=true` (trusts Render/Cloudflare `X-Forwarded-*` headers)
+  - `DB_POOL_MAX_CONNS=4` (keeps connections minimal for Neon Free Tier)
+  - `MAX_ACTIVE_MATCHES=32`, `MAX_CONCURRENT_BOT_MATCHES=8`
+  - `GOMEMLIMIT=384MiB` (stays cleanly under Render's 512 MB RAM ceiling)
+  - `secret` (`generateValue: true` on Render)
+- **Manual / Dashboard Secrets** (`sync: false` — never commit these to Git!):
+  - `DATABASE_URL` — Neon pooled connection string (`-pooler...sslmode=require`)
+  - `DATABASE_URL_UNPOOLED` — Optional Neon direct connection string used cleanly for startup schema migrations
+  - `PUBLIC_BASE_URL` — Canonical URL (e.g., `https://duel.yourdomain.com`)
+  - `ALLOWED_ORIGINS` — Optional comma-separated additional origins
+
+### 2. Neon PostgreSQL Free Setup
+
+See [DATABASE.md](DATABASE.md) for creating a Neon Free project, running migrations automatically on startup, scaling to zero without wake-up polling, and backing up with `pg_dump`. If `DATABASE_URL` is omitted or unreachable, the server logs a warning and starts in guest-only in-memory mode cleanly.
+
+### 3. Cloudflare Registrar + Cloudflare Free DNS / Proxy / Security
+
+- **DNS**: Add a `CNAME` record pointing your subdomain (or flattened root `@`) to `<your-service>.onrender.com` with Cloudflare Proxy enabled (orange cloud).
+- **SSL/TLS**: Use Cloudflare **Full (strict)** SSL/TLS mode; Render issues valid origin TLS certificates for connected custom domains.
+- **WebSockets**: Enable **WebSockets** in Cloudflare Network settings (enabled by default on Free plans) so `/ws/{matchId}` upgrades cleanly.
+- **Origin Validation**: Set `PUBLIC_BASE_URL=https://yourdomain.com` (and `ALLOWED_ORIGINS` if serving `www` + apex) plus `TRUST_PROXY=true`.
+- **Caching**: API JSON/auth routes carry `Cache-Control: no-store` (`no-store, private` for private/account/lobby endpoints) so Cloudflare does not cache sensitive responses; static `/api/cards` (`ETag` + `max-age=3600`) and hashed `/assets/*` bundles support fast edge caching cleanly.
+
+### 4. V3.0 BETA Smoke Verification
+
+After deploying, verify:
+1. `GET /api/health` returns `"version": "3.0.0-beta.1"`, `"webReady": true`, `"authEnabled": true` (if configured), and positive `cards` count.
+2. Guest Play vs Bot (1v1 & 2v2), Pre-Made Decks (11 decks), Tutorial Academy (12 lessons), and `DM1:` import/export work cleanly without login.
+3. Optional Sign Up displays single-use recovery codes, persists across reloads, migrates guest decks cleanly, and allows Account Deletion.
