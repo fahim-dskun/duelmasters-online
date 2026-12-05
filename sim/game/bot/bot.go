@@ -1019,9 +1019,8 @@ func (c *Controller) handleTurn(item workItem) {
 		return
 	}
 
-	// Re-check live state before choosing so human/timer changes don't race stale view.
-	liveView := item.match.BuildBotView(view.MySeat)
-	if liveView != nil {
+	// Re-check latest cached snapshot before choosing so human/timer changes don't race mutable match state.
+	if liveView := item.match.LatestBotView(view.MySeat); liveView != nil {
 		view = liveView
 	}
 	if view.ActiveSeat != view.MySeat || (view.Step != "charge" && view.Step != "main" && view.Step != "attack") {

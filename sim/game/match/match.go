@@ -90,6 +90,8 @@ type Match struct {
 	skipOpening            bool
 	scriptedOpenings       [4]*ScriptedOpening
 	revokedSpectators      map[string]bool
+	botViewsMu             sync.RWMutex
+	cachedBotViews         [5]*BotMatchView
 
 	chatMu       sync.Mutex
 	chatHistory  []server.ChatMessage

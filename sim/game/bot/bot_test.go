@@ -78,8 +78,14 @@ func TestBotViewNeverExposesHiddenOpponentInfo(t *testing.T) {
 	m.Seats[2].BotDifficulty = "beginner"
 	m.InitializeBots()
 
-	time.Sleep(40 * time.Millisecond)
-	view := m.BuildBotView(1)
+	var view *match.BotMatchView
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if view = m.LatestBotView(1); view != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if view == nil {
 		t.Fatal("expected bot view for seat 1")
 	}

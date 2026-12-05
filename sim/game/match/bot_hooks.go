@@ -440,7 +440,21 @@ func (m *Match) hasActiveDecision() bool {
 	return false
 }
 
-// BuildBotView constructs an immutable, hidden-information-safe snapshot for seat.
+// LatestBotView returns the latest immutable cached BotMatchView snapshot
+// for seat without reading live mutable match state concurrently.
+func (m *Match) LatestBotView(seat byte) *BotMatchView {
+	if m == nil || int(seat) >= len(m.cachedBotViews) {
+		return nil
+	}
+	m.botViewsMu.RLock()
+	view := m.cachedBotViews[seat]
+	m.botViewsMu.RUnlock()
+	return view
+}
+
+// BuildBotView constructs an immutable, hidden-information-safe snapshot for seat
+// and stores it in the per-match cache for race-free external reads. Must be called
+// from the match event loop goroutine.
 func (m *Match) BuildBotView(seat byte) *BotMatchView {
 	if m == nil || m.IsEnding() {
 		return nil
@@ -470,6 +484,11 @@ func (m *Match) BuildBotView(seat byte) *BotMatchView {
 	}
 	for _, opp := range m.Opponents(self) {
 		view.Opponents = append(view.Opponents, m.buildBotPlayerView(opp, false))
+	}
+	if int(seat) < len(m.cachedBotViews) {
+		m.botViewsMu.Lock()
+		m.cachedBotViews[seat] = view
+		m.botViewsMu.Unlock()
 	}
 	return view
 }
