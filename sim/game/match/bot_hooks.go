@@ -850,5 +850,5 @@ func (m *Match) DebugState() string {
 		}
 	}
 	return fmt.Sprintf("started=%v opening=%s(%d) turn=%d activeSeat=%d step=%s pending=%v",
-		m.Started, openPhase, openRound, m.turnsPlayed, m.Turn, m.stepName(), pendingDesc)
+		m.Started, openPhase, openRound, int(m.turnsPlayed.Load()), m.currentTurn(), m.stepName(), pendingDesc)
 }

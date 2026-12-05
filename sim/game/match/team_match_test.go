@@ -55,17 +55,20 @@ func TestTeamSeatsAndPairedOpponents(t *testing.T) {
 
 func TestTeamTurnRotationAndStartingSeat(t *testing.T) {
 	m := fourSeatTestMatch(t)
-	m.Turn, m.turnsPlayed = 0, 0
+	m.Turn = 0
+	m.turnsPlayed.Store(0)
 	if next := m.nextTurn(); next != 1 {
 		t.Fatalf("start: %d", next)
 	}
 	for _, step := range []struct{ current, next byte }{{1, 3}, {3, 2}, {2, 4}, {4, 1}} {
-		m.Turn, m.turnsPlayed = step.current, 1
+		m.Turn = step.current
+		m.turnsPlayed.Store(1)
 		if next := m.nextTurn(); next != step.next {
 			t.Fatalf("after %d expected %d, got %d", step.current, step.next, next)
 		}
 	}
-	m.StartingPlayerID, m.Turn, m.turnsPlayed = "b2", 0, 0
+	m.StartingPlayerID, m.Turn = "b2", 0
+	m.turnsPlayed.Store(0)
 	if next := m.nextTurn(); next != 4 {
 		t.Fatalf("b2 should start, got %d", next)
 	}
@@ -273,7 +276,7 @@ func TestTeamEliminationSkipsTurnsAndEndsOnlyWhenBothTeammatesOut(t *testing.T) 
 	m := fourSeatTestMatch(t)
 	m.Started = true
 	m.Turn = 1
-	m.turnsPlayed = 1
+	m.turnsPlayed.Store(1)
 	players := m.Participants() // A1(1), A2(2), B1(3), B2(4)
 
 	// Eliminate B1 (seat 3). Match must continue and turn order must skip seat 3.
@@ -311,7 +314,7 @@ func TestTeamResignEliminatesOneSeatBeforeEndingOnSecond(t *testing.T) {
 	m := fourSeatTestMatch(t)
 	m.Started = true
 	m.Turn = 3 // B1's turn
-	m.turnsPlayed = 1
+	m.turnsPlayed.Store(1)
 	b1 := m.Teams[1].Players[0]
 	b2 := m.Teams[1].Players[1]
 

@@ -113,7 +113,7 @@ type Match struct {
 	closed      atomic.Bool
 	isFirstTurn bool
 	startedAt   int64
-	turnsPlayed int
+	turnsPlayed atomic.Int64
 	// Combat scope is installed only for a sequential attack, and always restored.
 	combat atomic.Pointer[combatPair]
 
@@ -379,7 +379,7 @@ func (m *Match) turnOrder() []byte {
 
 func (m *Match) nextTurn() byte {
 	order := m.turnOrder()
-	if m.turnsPlayed == 0 {
+	if m.turnsPlayed.Load() == 0 {
 		for _, p := range m.allPlayers() {
 			if p.UID == m.StartingPlayerID && p.Player != nil && !p.Player.IsEliminated() {
 				return p.Player.Turn
@@ -1020,7 +1020,7 @@ func (m *Match) newDuelRecord(winner *Player, wonByDisconnect bool, endedAt int6
 		UID:             m.ID,
 		Started:         m.startedAt,
 		Ended:           endedAt,
-		Turns:           m.turnsPlayed,
+		Turns:           int(m.turnsPlayed.Load()),
 		WonByDisconnect: wonByDisconnect,
 	}
 
@@ -1873,7 +1873,7 @@ func (m *Match) BeginNewTurn(repeatTurn ...bool) {
 		m.turnMu.Lock()
 		m.Turn = next
 		m.turnMu.Unlock()
-		m.turnsPlayed++
+		m.turnsPlayed.Add(1)
 	}
 	current := m.CurrentPlayer()
 	if current == nil || current.Player == nil || current.Player.IsEliminated() {
@@ -2656,7 +2656,7 @@ func (m *Match) handleGraceExpired(p *PlayerReference) {
 
 	m.resumeTimersAfterDisconnectLocked()
 	m.broadcastTimerSyncLocked()
-	isCurrentTurn := p.Player != nil && m.Turn == p.Player.Turn
+	isCurrentTurn := p.Player != nil && m.currentTurn() == p.Player.Turn
 	m.joinMu.Unlock()
 
 	m.Chat("Server", knockedOutMsg)

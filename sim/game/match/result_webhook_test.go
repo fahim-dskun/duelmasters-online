@@ -19,12 +19,12 @@ func TestDeckStringUsesCreatedCardIDs(t *testing.T) {
 
 func TestNewDuelResultWebhookPayload(t *testing.T) {
 	m := &Match{
-		ID:          "duel-123",
-		MatchName:   "Ranked Duel",
-		FormatID:    "standard:11111111-1111-4111-8111-111111111111",
-		FormatName:  "Classic",
-		turnsPlayed: 14,
+		ID:         "duel-123",
+		MatchName:  "Ranked Duel",
+		FormatID:   "standard:11111111-1111-4111-8111-111111111111",
+		FormatName: "Classic",
 	}
+	m.turnsPlayed.Store(14)
 
 	duel := DuelRecord{
 		UID: "duel-123",

@@ -123,7 +123,6 @@ func (s *MatchSystem) NewMatch(matchName string, hostID string, hostUsername str
 		Matchmaking: matchmaking,
 		created:     time.Now().Unix(),
 		isFirstTurn: true,
-		turnsPlayed: 0,
 
 		eventloop: NewEventLoop(),
 
