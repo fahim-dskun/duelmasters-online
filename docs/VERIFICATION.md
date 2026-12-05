@@ -10,7 +10,8 @@
 | Node validation unit tests (`node --test validation/*.test.mjs`) | PASS — 18/18 (`battle-effects`, `card-images`, `deck-code`, `storage` incl. history cap/stats/tutorial) |
 | Go packages (`go test ./... -count=1`) | PASS — `api` (1.115s), `db` (0.111s), `game/bot` (12.769s; 100 1v1 + 10 2v2 sims), `game/decks` (0.129s), `game/match` (0.255s), `tests` (0.918s w/ load test), `tests/cards` (13.646s), `tests/fx` (0.483s) |
 | Single executable build (`scripts/build.ps1 -SkipTests`) | PASS — built `dist/duel-masters.exe` with embedded `web/dist` |
-| Go race detector (`go test -race ./...`), Postgres 16 tests (`TEST_DATABASE_URL`), Playwright & Docker smoke | PENDING CI / Linux host — Windows environment lacks `gcc`, local PostgreSQL, and Docker; configured in `.github/workflows/build-and-test.yml` |
+| Hosted Windows smoke (`node validation/hosted-smoke.mjs` vs `duel-masters.exe`) | PASS — `/api/health` (`3.0.0-beta.1`), `/api/decks/templates` (`11` decks), `DM1:` codec, `/api/tutorial/start` + live WS (`isTutorial`), 1v1 & 2v2 WebSockets/RPS/turn clocks |
+| GitHub Actions Linux CI (Run `47576930449`, commit `a56b229`) | PASS in 5m57s — `postgres:16-alpine` (`TEST_DATABASE_URL`), `go test -race ./...`, `.dev` Vite build, Playwright (`arena-browser-smoke.py` + `lobby-browser-smoke.py`), Docker build & `hosted-smoke.mjs`, Windows `duel-masters.exe` artifact |
 
 ---
 
