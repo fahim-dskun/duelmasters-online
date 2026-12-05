@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import {
+  APP_DISPLAY_NAME,
+  APP_SHORT_VERSION,
   AvatarBadge,
   getBattleAudio,
   isBattleAudioMuted,
@@ -9,24 +11,47 @@ import {
 import duelMastersLogo from "../../../images/DuelMasters_Logo.png";
 import { api, errorMessage } from "../api";
 import {
+  clearGuestHistory,
+  loadActiveDeckId,
   loadAvatar,
+  loadDecks,
+  loadGuestHistory,
+  loadGuestStats,
+  loadGuestTutorialProgress,
   loadNickname,
   loadPrimaryDeck,
+  makeId,
+  saveActiveDeckId,
   saveAvatar,
+  saveDecks,
+  saveGuestTutorialLesson,
   saveNickname,
   saveSession,
 } from "../storage";
 import {
   formatTurnTimerShort,
   TURN_TIMER_OPTIONS,
+  type AccountUser,
+  type CardInfo,
+  type Deck,
   type Health,
   type LastResult,
+  type MatchHistoryRecord,
+  type PlayerStatsCategory,
+  type PremadeDeckTemplate,
   type PublicRoomSummary,
   type RoomMode,
   type TurnTimerPreset,
+  type TutorialLessonProgress,
 } from "../types";
+import { AuthModal } from "./AuthModal";
+import { DeckBuilder } from "./DeckBuilder";
 import { Footer } from "./Footer";
+import { MatchHistoryModal } from "./MatchHistoryModal";
+import { PlayVsBotModal } from "./PlayVsBotModal";
+import { PreMadeDecksModal } from "./PreMadeDecksModal";
 import { SettingsModal } from "./SettingsModal";
+import { TUTORIAL_LESSONS, Tutorial } from "./Tutorial";
 
 interface HomeProps {
   onOpenRoom: (roomId: string) => void;
@@ -65,6 +90,25 @@ export function Home({ onOpenRoom }: HomeProps) {
   const [refreshKey, setRefreshKey] = useState(0);
   const [muted, setMuted] = useState(() => isBattleAudioMuted());
   const [showSettings, setShowSettings] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "signup" | "recover">("login");
+  const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
+  const [authAvailable, setAuthAvailable] = useState(false);
+  const [dbAvailable, setDbAvailable] = useState(true);
+  const [decks, setDecks] = useState<Deck[]>(() => loadDecks());
+  const [activeDeckId, setActiveDeckId] = useState<string | null>(() => loadActiveDeckId());
+  const [templates, setTemplates] = useState<PremadeDeckTemplate[]>([]);
+  const [cards, setCards] = useState<CardInfo[] | null>(null);
+  const [showPlayVsBot, setShowPlayVsBot] = useState(false);
+  const [showTutorial, setShowTutorial] = useState(false);
+  const [showPremade, setShowPremade] = useState(false);
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyRows, setHistoryRows] = useState<MatchHistoryRecord[]>(() => loadGuestHistory());
+  const [statsRows, setStatsRows] = useState<PlayerStatsCategory[]>(() => loadGuestStats());
+  const [tutorialProgress, setTutorialProgress] = useState<Record<string, TutorialLessonProgress>>(() =>
+    loadGuestTutorialProgress() as Record<string, TutorialLessonProgress>,
+  );
   const nameEntered = Boolean(nickname.trim()) && !["server", "spectator"].includes(nickname.trim().toLowerCase());
   const [healthError, setHealthError] = useState(false);
   const [lastResult] = useState<LastResult | null>(() => {
@@ -91,6 +135,42 @@ export function Home({ onOpenRoom }: HomeProps) {
     };
   }, []);
 
+  const syncAccountData = async (user: AccountUser | null) => {
+    setAccountUser(user);
+    if (!user) {
+      setDecks(loadDecks());
+      setActiveDeckId(loadActiveDeckId());
+      setHistoryRows(loadGuestHistory());
+      setStatsRows(loadGuestStats());
+      setTutorialProgress(loadGuestTutorialProgress() as Record<string, TutorialLessonProgress>);
+      return;
+    }
+    setNickname(user.displayName);
+    setAvatar(user.avatarId || "default");
+    saveNickname(user.displayName);
+    saveAvatar(user.avatarId || "default");
+    try {
+      const [decksRes, tutRes, histRes] = await Promise.all([
+        api.accountDecks(),
+        api.accountTutorialGet(),
+        api.accountHistoryGet(),
+      ]);
+      setDecks(decksRes.decks);
+      setActiveDeckId(decksRes.activeDeckId || decksRes.decks[0]?.id || null);
+      saveDecks(decksRes.decks);
+      if (decksRes.activeDeckId) saveActiveDeckId(decksRes.activeDeckId);
+      const map: Record<string, TutorialLessonProgress> = {};
+      for (const l of tutRes.lessons ?? []) {
+        map[l.lessonId] = l;
+      }
+      setTutorialProgress(map);
+      setHistoryRows(histRes.history ?? []);
+      setStatsRows(histRes.stats ?? []);
+    } catch {
+      // Keep local view if DB temporarily unreachable.
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
     api
@@ -104,6 +184,23 @@ export function Home({ onOpenRoom }: HomeProps) {
       .catch(() => {
         if (!cancelled) setHealthError(true);
       });
+    api
+      .deckTemplates()
+      .then((list) => {
+        if (!cancelled) setTemplates(list);
+      })
+      .catch(() => {});
+    api
+      .authMe()
+      .then((res) => {
+        if (cancelled) return;
+        setAuthAvailable(res.authEnabled);
+        setDbAvailable(res.dbAvailable);
+        if (res.user) {
+          void syncAccountData(res.user);
+        }
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -168,11 +265,15 @@ export function Home({ onOpenRoom }: HomeProps) {
     setBusy(true);
     setError(null);
     try {
-      const deck = loadPrimaryDeck();
+      const deck =
+        decks.find((d) => d.id === activeDeckId && d.cards.length === 40) ??
+        decks.find((d) => d.cards.length === 40) ??
+        loadPrimaryDeck();
       const response = await api.createRoom({
         username: name,
         avatar,
         deck: deck?.cards,
+        deckName: deck?.name,
         mode,
         public: isPublic,
         turnTimer,
@@ -241,6 +342,66 @@ export function Home({ onOpenRoom }: HomeProps) {
     </span>
   );
 
+  const ensureCardsLoaded = async (): Promise<CardInfo[] | null> => {
+    if (cards) return cards;
+    try {
+      const list = await api.cards();
+      setCards(list);
+      return list;
+    } catch (err) {
+      setError(errorMessage(err));
+      return null;
+    }
+  };
+
+  const handleSaveDeckCopy = async (name: string, loadedCards: string[], makeActive = false) => {
+    if (accountUser) {
+      const created = await api.accountCreateDeck({ name, cards: loadedCards, activate: makeActive });
+      await syncAccountData(accountUser);
+      if (makeActive) saveActiveDeckId(created.deck.id);
+      return;
+    }
+    const nextDeck: Deck = { id: makeId(), name, cards: [...loadedCards] };
+    const nextDecks = [...loadDecks(), nextDeck];
+    saveDecks(nextDecks);
+    if (makeActive) saveActiveDeckId(nextDeck.id);
+    setDecks(nextDecks);
+    if (makeActive) setActiveDeckId(nextDeck.id);
+  };
+
+  const handleMarkLessonComplete = async (lessonId: string) => {
+    if (accountUser) {
+      try {
+        await api.accountTutorialSet(lessonId, true);
+      } catch {
+        // Fallback local record
+      }
+    }
+    const next = saveGuestTutorialLesson(lessonId, true);
+    setTutorialProgress((prev) => ({
+      ...prev,
+      [lessonId]: {
+        lessonId,
+        completed: next[lessonId]?.completed ?? true,
+        completedAt: next[lessonId]?.completedAt,
+      },
+    }));
+  };
+
+  const handleClearHistory = async () => {
+    if (accountUser) {
+      await api.accountHistoryClear();
+      setHistoryRows([]);
+    } else {
+      clearGuestHistory();
+      setHistoryRows([]);
+    }
+  };
+
+  const completedTutorialCount = TUTORIAL_LESSONS.filter(
+    (l) => tutorialProgress[l.id]?.completed,
+  ).length;
+
   return (
     <main className="dm-home-bg flex min-h-screen flex-col px-4 pt-5 pb-4 text-[#f0f4ff] sm:px-6 sm:pt-7">
       <div className="dm-home-vignette" aria-hidden="true" />
@@ -263,7 +424,49 @@ export function Home({ onOpenRoom }: HomeProps) {
       </div>
 
       <div className="relative z-10 mx-auto flex w-full max-w-[1040px] flex-1 flex-col">
-        <div className="mb-1 flex flex-wrap items-center justify-end gap-2">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e5bd65]/35 bg-[#e5bd65]/10 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-[#f2d282]">
+              {APP_DISPLAY_NAME}
+            </span>
+            {accountUser ? (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-950/35 px-2.5 py-1 text-xs text-emerald-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                Signed in as <strong>{accountUser.displayName}</strong>
+              </span>
+            ) : authAvailable ? (
+              <span className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playUiClickSound();
+                    setAuthMode("login");
+                    setShowAuthModal(true);
+                  }}
+                  className="cursor-pointer rounded-lg border border-[#38d5ff]/40 bg-[#38d5ff]/10 px-2.5 py-1 text-xs font-semibold text-[#38d5ff] hover:bg-[#38d5ff]/20"
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playUiClickSound();
+                    setAuthMode("signup");
+                    setShowAuthModal(true);
+                  }}
+                  className="cursor-pointer rounded-lg border border-[#e5bd65]/40 bg-[#e5bd65]/10 px-2.5 py-1 text-xs font-semibold text-[#f2d282] hover:bg-[#e5bd65]/20"
+                >
+                  Create Account
+                </button>
+              </span>
+            ) : (
+              <span className="rounded-lg border border-[#24364d] bg-[#0b1322]/75 px-2.5 py-1 text-[11px] text-[#94a3b8]">
+                {dbAvailable ? "Guest Mode" : "Guest Mode (Account DB Offline)"}
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={toggleSound}
@@ -299,6 +502,7 @@ export function Home({ onOpenRoom }: HomeProps) {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86.99 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             <span>Settings</span>
           </button>
+          </div>
         </div>
 
         {/* Hero with logo centerpiece */}
@@ -369,8 +573,92 @@ export function Home({ onOpenRoom }: HomeProps) {
           </div>
 
           <p className="relative z-10 mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-[#94a3b8]">
-            Play Duel Masters in your browser. Set a player name, forge a 40-card deck, and create or join any room.
+            Play Duel Masters {APP_SHORT_VERSION} in your browser. Duel online in 1v1 or 2v2, challenge built-in AI bots, master 12 Academy lessons, or explore 11 pre-made decks.
           </p>
+
+          {/* Organized Hub Quick Actions */}
+          <div className="relative z-10 mx-auto mt-4 grid max-w-4xl grid-cols-2 gap-2.5 text-left sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => {
+                playUiClickSound();
+                setShowPlayVsBot(true);
+              }}
+              className="group cursor-pointer rounded-xl border border-[#38d5ff]/35 bg-[#0b1528]/85 p-3 transition hover:border-[#38d5ff] hover:bg-[#10203a]"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#38d5ff]">
+                  Solo & Bots
+                </span>
+                <span className="text-xs text-[#38d5ff]">🤖</span>
+              </div>
+              <div className="mt-1 text-sm font-bold text-white">Play vs Bot</div>
+              <div className="text-[11px] text-[#94a3b8]">Beginner & Default AI</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playUiClickSound();
+                setShowTutorial(true);
+              }}
+              className="group cursor-pointer rounded-xl border border-amber-400/35 bg-[#0b1528]/85 p-3 transition hover:border-amber-400 hover:bg-[#171f34]"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#e5bd65]">
+                  Academy
+                </span>
+                <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                  {completedTutorialCount}/{TUTORIAL_LESSONS.length}
+                </span>
+              </div>
+              <div className="mt-1 text-sm font-bold text-white">Tutorial Mode</div>
+              <div className="text-[11px] text-[#94a3b8]">12 interactive lessons</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                playUiClickSound();
+                await ensureCardsLoaded();
+                setShowPremade(true);
+              }}
+              className="group cursor-pointer rounded-xl border border-emerald-400/30 bg-[#0b1528]/85 p-3 transition hover:border-emerald-400 hover:bg-[#0e202c]"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                  Collection
+                </span>
+                <span className="text-[10px] font-bold text-emerald-200">{templates.length || 11} Decks</span>
+              </div>
+              <div className="mt-1 text-sm font-bold text-white">Pre-Made & Builder</div>
+              <div className="text-[11px] text-[#94a3b8]">Starter decks & DM1: codes</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                playUiClickSound();
+                if (accountUser) {
+                  await syncAccountData(accountUser);
+                } else {
+                  setHistoryRows(loadGuestHistory());
+                  setStatsRows(loadGuestStats());
+                }
+                setShowHistory(true);
+              }}
+              className="group cursor-pointer rounded-xl border border-purple-400/30 bg-[#0b1528]/85 p-3 transition hover:border-purple-400 hover:bg-[#181532]"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-purple-300">
+                  Player Record
+                </span>
+                <span className="text-[10px] font-bold text-purple-200">{historyRows.length}/10</span>
+              </div>
+              <div className="mt-1 text-sm font-bold text-white">Match History & Stats</div>
+              <div className="text-[11px] text-[#94a3b8]">PvP & Bot win rates</div>
+            </button>
+          </div>
         </header>
 
         {resultText && (
@@ -704,8 +992,12 @@ export function Home({ onOpenRoom }: HomeProps) {
                         <div className="dm-public-room-details">
                           <strong>{room.name}</strong>
                           <span>
-                            {room.playerCount}/{room.maxPlayers} players · {formatTurnTimerShort(room.turnTimer, room.turnDurationSeconds)}
+                            {room.humanCount !== undefined && (room.botCount ?? 0) > 0
+                              ? `${room.humanCount} human + ${room.botCount} bot`
+                              : `${room.playerCount}/${room.maxPlayers} players`}{" "}
+                            · {formatTurnTimerShort(room.turnTimer, room.turnDurationSeconds)}
                             {room.allowSpectators ? ` · ${room.spectatorCount}/${room.maxSpectators} spec` : ""}
+                            {room.botDifficulties?.length ? ` · AI: ${room.botDifficulties.join("/")}` : ""}
                           </span>
                         </div>
                       </div>
@@ -822,12 +1114,103 @@ export function Home({ onOpenRoom }: HomeProps) {
       <SettingsModal
         visible={showSettings}
         onClose={() => setShowSettings(false)}
+        accountUser={accountUser}
+        onAccountChanged={syncAccountData}
+        onOpenAuth={() => {
+          setAuthMode("login");
+          setShowAuthModal(true);
+        }}
         onApply={({ username: nextName, avatar: nextAvatar }) => {
           setNickname(nextName);
           setAvatar(nextAvatar);
         }}
         onSoundChange={setMuted}
       />
+
+      {showAuthModal && (
+        <AuthModal
+          initialMode={authMode}
+          onClose={() => setShowAuthModal(false)}
+          onAuthenticated={syncAccountData}
+        />
+      )}
+
+      {showPlayVsBot && (
+        <PlayVsBotModal
+          username={nickname}
+          avatar={avatar}
+          decks={decks}
+          activeDeckId={activeDeckId}
+          templates={templates}
+          onClose={() => setShowPlayVsBot(false)}
+          onCreatedRoom={(roomId) => {
+            setShowPlayVsBot(false);
+            onOpenRoom(roomId);
+          }}
+        />
+      )}
+
+      {showPremade && (
+        <PreMadeDecksModal
+          templates={templates}
+          cardMap={new Map((cards ?? []).map((c) => [c.uid, c]))}
+          onClose={() => setShowPremade(false)}
+          onSaveCopy={handleSaveDeckCopy}
+          onUseInBuilder={async (name, loadedCards) => {
+            const nextDeck: Deck = { id: makeId(), name, cards: [...loadedCards] };
+            const updated = [...loadDecks(), nextDeck];
+            saveDecks(updated);
+            saveActiveDeckId(nextDeck.id);
+            setDecks(updated);
+            setActiveDeckId(nextDeck.id);
+            await ensureCardsLoaded();
+            setShowPremade(false);
+            setShowBuilder(true);
+          }}
+        />
+      )}
+
+      {showBuilder && cards && (
+        <DeckBuilder
+          cards={cards}
+          templates={templates}
+          initialDeck={
+            decks.find((d) => d.id === activeDeckId)?.cards ??
+            templates[0]?.cards ??
+            []
+          }
+          onSave={async (savedCards, name) => {
+            if (accountUser) {
+              await handleSaveDeckCopy(name || "Saved Deck", savedCards, true);
+            } else {
+              setDecks(loadDecks());
+              setActiveDeckId(loadActiveDeckId());
+            }
+            setShowBuilder(false);
+          }}
+          onClose={() => setShowBuilder(false)}
+        />
+      )}
+
+      {showHistory && (
+        <MatchHistoryModal
+          history={historyRows}
+          stats={statsRows}
+          isAccount={Boolean(accountUser)}
+          onClearHistory={handleClearHistory}
+          onClose={() => setShowHistory(false)}
+        />
+      )}
+
+      {showTutorial && (
+        <Tutorial
+          username={nickname || "Duelist"}
+          avatar={avatar}
+          progress={tutorialProgress}
+          onMarkLessonComplete={handleMarkLessonComplete}
+          onClose={() => setShowTutorial(false)}
+        />
+      )}
     </main>
   );
 }

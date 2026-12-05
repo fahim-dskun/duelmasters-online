@@ -5,6 +5,7 @@ import {
   type DuelFinishedMessage,
 } from "../../../packages/duel-interface";
 import { api, errorMessage } from "../api";
+import { recordGuestMatchResult } from "../storage";
 import type { MatchToken, RoomMode } from "../types";
 import { SettingsModal } from "./SettingsModal";
 
@@ -34,6 +35,14 @@ export function Game({
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  useEffect(() => {
+    api
+      .authMe()
+      .then((res) => setIsAuthenticated(Boolean(res.user)))
+      .catch(() => setIsAuthenticated(false));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,13 +82,55 @@ export function Game({
       } catch {
         // The result banner is optional; never block returning to the room.
       }
+      if (!isAuthenticated && message.category !== "tutorial" && !matchToken?.spectator) {
+        const me = message.participants?.find((p) =>
+          matchToken?.seat ? p.seat === matchToken.seat : p.username === matchToken?.username,
+        );
+        const personalResult =
+          me?.personalResult ??
+          (message.winner
+            ? message.winner.username === matchToken?.username
+              ? "victory"
+              : "defeat"
+            : "no_contest");
+        const endedIso = message.endedAt
+          ? new Date(message.endedAt).toISOString()
+          : new Date().toISOString();
+        const startedIso = new Date(
+          (message.endedAt ?? Date.now()) - (message.durationSeconds ?? 0) * 1000,
+        ).toISOString();
+        recordGuestMatchResult({
+          matchId: message.duelId,
+          format: message.format ?? (mode === "1v1" ? "1v1" : "2v2"),
+          category: message.category ?? (mode === "1v1" ? "pvp_1v1" : "pvp_2v2"),
+          outcomeType: message.outcomeType ?? "normal",
+          winnerTeam: message.winnerTeam ?? -1,
+          personalResult,
+          turns: message.turns,
+          durationSeconds: message.durationSeconds,
+          startedAt: startedIso,
+          endedAt: endedIso,
+          participants: (message.participants ?? []).map((p) => ({
+            seat: p.seat,
+            team: p.team,
+            participantUid: p.uid,
+            username: p.username,
+            avatar: p.avatar ?? "default",
+            isBot: Boolean(p.isBot),
+            botDifficulty: p.botDifficulty,
+            deckName: p.deckName,
+            personalResult: p.personalResult,
+            eliminated: p.personalResult !== "victory",
+          })),
+        });
+      }
       if (onBackToLobby) {
         onBackToLobby();
       } else {
         onHome();
       }
     },
-    [mode, onBackToLobby, onHome],
+    [mode, onBackToLobby, onHome, isAuthenticated, matchToken],
   );
 
   if (error) {

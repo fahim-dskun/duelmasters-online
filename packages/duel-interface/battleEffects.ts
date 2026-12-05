@@ -40,7 +40,18 @@ export type BattleSoundKind =
   | "rps_swoosh"
   | "card_select"
   | "card_deselect"
-  | "card_preview";
+  | "card_preview"
+  | "bot_add"
+  | "bot_remove"
+  | "bot_match_start"
+  | "deck_select"
+  | "deck_import"
+  | "deck_export"
+  | "tutorial_step"
+  | "tutorial_lesson_complete"
+  | "tutorial_complete"
+  | "invalid_action"
+  | "lobby_notify";
 
 export type Civilization = "fire" | "water" | "nature" | "light" | "darkness";
 
@@ -79,6 +90,7 @@ const VALID_CIVILIZATIONS: ReadonlySet<string> = new Set([
 ]);
 
 export const BATTLE_MUTE_STORAGE_KEY = "dm.battleMuted";
+export const BATTLE_VOLUME_STORAGE_KEY = "dm.volume.v1";
 
 export function isBattleAudioMuted(): boolean {
   try {
@@ -96,6 +108,31 @@ export function setBattleAudioMuted(muted: boolean): void {
   } catch {
     // Storage may be unavailable in private browsing or tests.
   }
+}
+
+export function getBattleAudioVolume(): number {
+  try {
+    if (typeof localStorage === "undefined") return 0.75;
+    const raw = localStorage.getItem(BATTLE_VOLUME_STORAGE_KEY);
+    if (raw === null || raw.trim() === "") return 0.75;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return 0.75;
+    return Math.min(1, Math.max(0, n));
+  } catch {
+    return 0.75;
+  }
+}
+
+export function setBattleAudioVolume(volume: number): number {
+  const clamped = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0.75;
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(BATTLE_VOLUME_STORAGE_KEY, String(clamped));
+    }
+  } catch {
+    // Storage may be unavailable in private browsing or tests.
+  }
+  return clamped;
 }
 
 export function normalizeCivilizations(civilizations?: readonly string[]): Civilization[] {
@@ -633,6 +670,68 @@ export class BattleAudio {
             q: 2.2,
           });
           break;
+        case "bot_add":
+          this.playTones(ctx, now, [
+            { f: 440, end: 660, at: 0, dur: 0.07, vol: 0.032, type: "triangle" },
+            { f: 880, end: 920, at: 0.05, dur: 0.09, vol: 0.026, type: "sine" },
+          ]);
+          break;
+        case "bot_remove":
+          this.playTones(ctx, now, [
+            { f: 620, end: 310, at: 0, dur: 0.09, vol: 0.028, type: "triangle" },
+          ]);
+          break;
+        case "bot_match_start":
+          this.playTones(ctx, now, [
+            { f: 440, end: 445, at: 0, dur: 0.1, vol: 0.04, type: "triangle" },
+            { f: 659.25, end: 665, at: 0.06, dur: 0.12, vol: 0.038, type: "triangle" },
+            { f: 987.77, end: 992, at: 0.12, dur: 0.2, vol: 0.036, type: "sine" },
+          ]);
+          break;
+        case "deck_select":
+          this.playTones(ctx, now, [
+            { f: 480, end: 690, at: 0, dur: 0.065, vol: 0.028, type: "triangle" },
+          ]);
+          break;
+        case "deck_import":
+          this.playTones(ctx, now, [
+            { f: 392, end: 523.25, at: 0, dur: 0.08, vol: 0.034, type: "sine" },
+            { f: 783.99, end: 790, at: 0.065, dur: 0.12, vol: 0.03, type: "triangle" },
+          ]);
+          break;
+        case "deck_export":
+          this.playTones(ctx, now, [
+            { f: 523.25, end: 659.25, at: 0, dur: 0.07, vol: 0.03, type: "sine" },
+            { f: 1046.5, end: 1050, at: 0.055, dur: 0.09, vol: 0.024, type: "triangle" },
+          ]);
+          break;
+        case "tutorial_step":
+          this.playTones(ctx, now, [
+            { f: 587.33, end: 783.99, at: 0, dur: 0.09, vol: 0.036, type: "sine" },
+            { f: 1174.66, end: 1180, at: 0.055, dur: 0.14, vol: 0.026, type: "triangle" },
+          ]);
+          break;
+        case "tutorial_lesson_complete":
+          this.playTones(ctx, now, [
+            { f: 523.25, end: 526, at: 0, dur: 0.11, vol: 0.042, type: "triangle" },
+            { f: 659.25, end: 662, at: 0.08, dur: 0.12, vol: 0.042, type: "triangle" },
+            { f: 1046.5, end: 1052, at: 0.16, dur: 0.25, vol: 0.045, type: "sine" },
+          ]);
+          break;
+        case "tutorial_complete":
+          this.playVictory(ctx, now);
+          break;
+        case "invalid_action":
+          this.playTones(ctx, now, [
+            { f: 220, end: 165, at: 0, dur: 0.12, vol: 0.038, type: "sawtooth", filterType: "lowpass", filterFreq: 680, filterEnd: 300 },
+          ]);
+          break;
+        case "lobby_notify":
+          this.playTones(ctx, now, [
+            { f: 698.46, end: 702, at: 0, dur: 0.08, vol: 0.03, type: "sine" },
+            { f: 880, end: 885, at: 0.06, dur: 0.14, vol: 0.028, type: "sine" },
+          ]);
+          break;
       }
     } catch {
       /* Audio is optional. */
@@ -1074,6 +1173,8 @@ export class BattleAudio {
   }
 
   private playTones(ctx: AudioContext, baseTime: number, tones: readonly ToneSpec[]) {
+    const masterVol = getBattleAudioVolume();
+    if (masterVol <= 0) return;
     for (const t of tones) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -1083,7 +1184,7 @@ export class BattleAudio {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, t.end), start + t.dur);
 
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, t.vol), start + Math.min(0.015, t.dur * 0.35));
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, t.vol * masterVol), start + Math.min(0.015, t.dur * 0.35));
       gain.gain.exponentialRampToValueAtTime(0.0001, start + t.dur);
 
       if (t.filterType && typeof ctx.createBiquadFilter === "function") {
@@ -1142,10 +1243,12 @@ export class BattleAudio {
       filter.Q.setValueAtTime(spec.q, start);
     }
 
+    const masterVol = getBattleAudioVolume();
+    if (masterVol <= 0) return;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, start);
     gain.gain.exponentialRampToValueAtTime(
-      Math.max(0.0002, spec.vol),
+      Math.max(0.0002, spec.vol * masterVol),
       start + Math.min(0.012, spec.dur * 0.3),
     );
     gain.gain.exponentialRampToValueAtTime(0.0001, start + spec.dur);
@@ -1220,3 +1323,21 @@ export function playCardPreviewSound(): void {
   audio.unlock();
   audio.play("card_preview");
 }
+
+export function playNamedCue(kind: BattleSoundKind, civilizations?: string[]): void {
+  if (isBattleAudioMuted()) return;
+  const audio = getBattleAudio();
+  audio.unlock();
+  audio.play(kind, civilizations ? { civilizations } : undefined);
+}
+
+export const playBotAddSound = () => playNamedCue("bot_add");
+export const playBotRemoveSound = () => playNamedCue("bot_remove");
+export const playBotStartSound = () => playNamedCue("bot_match_start");
+export const playDeckSelectSound = () => playNamedCue("deck_select");
+export const playDeckCodeSound = (imported: boolean) => playNamedCue(imported ? "deck_import" : "deck_export");
+export const playTutorialStepSound = () => playNamedCue("tutorial_step");
+export const playTutorialLessonCompleteSound = () => playNamedCue("tutorial_lesson_complete");
+export const playTutorialCompleteSound = () => playNamedCue("tutorial_complete");
+export const playInvalidActionSound = () => playNamedCue("invalid_action");
+export const playLobbyNotifySound = () => playNamedCue("lobby_notify");
