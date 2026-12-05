@@ -6,6 +6,7 @@ import (
 	"duel-masters/game/match"
 	"fmt"
 	"os"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -221,8 +222,10 @@ func TestHeadlessBotSimulation100Matches(t *testing.T) {
 					m.Dispose()
 				case <-time.After(75 * time.Second):
 					stateDump := m.DebugState()
+					buf := make([]byte, 16384)
+					n := runtime.Stack(buf, true)
 					m.Dispose()
-					errs <- fmt.Sprintf("2v2 match %d timed out: %s", idx, stateDump)
+					errs <- fmt.Sprintf("2v2 match %d timed out: %s\nSTACKS:\n%s", idx, stateDump, string(buf[:n]))
 				}
 			}()
 		}
