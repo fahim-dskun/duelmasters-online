@@ -16,7 +16,7 @@
   - Retained up to 10 newest-first match summaries (`MatchHistoryModal`) and separated lifetime stats (`pvp_1v1`, `pvp_2v2`, `bot_beginner`, `bot_default`, `bot_mixed`, `mixed_teams`), excluding tutorials and `no_contest` matches, with Clear History preserving lifetime statistics and webhook delivery disabled for bot/tutorial matches.
 - **Host Moderation, UI/UX, Audio & Render/Cloudflare Optimization**:
   - Added host Kick moderation for lobby players and spectators (with room-scoped rejoin revocations and clear kicked notice) without interrupting in-match active duelists.
-  - Updated Footer (`Created by Dskun — Project GitHub · Discord · Based on Forked GitHub`, `Version 3.0 BETA`), Settings volume slider (`dm.volume.v1`), and 11 new synthesized Web Audio cues (`battleEffects.ts`).
+  - Updated Footer (`Created by Dskun — Project GitHub · Discord · Based on Forked GitHub`, `Version 3.0 BETA`), Settings volume slider (`dm.volume.v1`), Settings -> Deck Builder modal stacking, Arena/Opening V3.0 BETA labels, and 11 new synthesized Web Audio cues (`battleEffects.ts`).
   - Added configurable response gzip compression (`middleware_gzip.go`), cache headers (`ETag`, `Cache-Control`), trust-proxy handling (`TRUST_PROXY`), and Render free-tier resource limits (`MAX_ACTIVE_MATCHES`, `MAX_CONCURRENT_BOT_MATCHES`, `GOMEMLIMIT=384MiB`).
 
 # V2.8 — Timers, Pause/Grace, Persistent Rooms, Spectators, Dynamic Power & Avatars

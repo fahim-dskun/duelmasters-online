@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AvatarBadge } from "./Avatar";
 import { getBattleAudio, playUiClickSound } from "./battleEffects";
+import { APP_SHORT_VERSION } from "./version";
 import type { OpeningPick, OpeningState } from "./types";
 
 const picks: OpeningPick[] = ["rock", "paper", "scissors"];
@@ -229,7 +230,7 @@ export function Opening({
         aria-label="Rock paper scissors opening"
       >
         <div className="dm-opening-kicker">
-          DUEL MASTERS · V2.8 · OPENING RITUAL
+          DUEL MASTERS · V{APP_SHORT_VERSION} · OPENING RITUAL
         </div>
         <button
           type="button"

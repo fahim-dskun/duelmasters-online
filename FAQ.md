@@ -38,11 +38,11 @@
 
 **How do public rooms work?** Enter your player name on the home page, then browse the 1v1 and 2v2 sections. Click Join and confirm your seat. Public rooms refresh about every four seconds and are hidden when full, started, empty or expired. All players must be on the same running server.
 
-**Are private rooms password protected?** No. Private rooms are unlisted; anyone with the room code or link can attempt to join an open seat. Public is the default in V2.8; choose Private to keep a room unlisted.
+**Are private rooms password protected?** No. Private rooms are unlisted; anyone with the room code or link can attempt to join an open seat. Public is the default; choose Private to keep a room unlisted.
 
 **Why is my public room missing?** Check whether it is full, started, empty, closed after 5 minutes of lobby inactivity, or hosted on another server. Refresh the list; if another player takes the last seat first, you can still join as a spectator when spectators are enabled. Closing a browser tab does not immediately free a seat: use Leave room.
 
-**Why did my player name or saved deck disappear after changing the tunnel URL?** Browser storage is scoped to the origin (scheme, host and port). Use a stable URL and the same browser profile; there is no cloud profile sync.
+**Why did my guest deck or name disappear after changing a local tunnel URL?** Browser storage (`localStorage`) is scoped to the exact origin (scheme, host, and port). Use a consistent URL/browser profile for guest play, or sign in with an optional account so decks, avatar, history, and tutorial progress sync across origins.
 
 **Where can I find the community?** The site's footer and [Discord invite](https://discord.gg/umEpkDB) link to the community. Discord is external and its own rules apply.
 
@@ -66,4 +66,4 @@
 
 **What happens if a player disconnects?** Active matches pause the turn and decision clocks while counting down from each player's 120-second cumulative grace bank across reconnects. Reconnecting resumes play smoothly; running out of grace forfeits in 1v1 or eliminates only that player in 2v2.
 
-**Where is the fork?** [Project GitHub](https://github.com/fahim-dskun/duelmasters-online) (may not be accessible until published).
+**Where are the source repository and live site?** Source code is on [GitHub](https://github.com/fahim-dskun/duelmasters-online), and the hosted build is live at [duel-masters-vt54.onrender.com](https://duel-masters-vt54.onrender.com).

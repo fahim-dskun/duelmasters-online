@@ -1,21 +1,41 @@
 # Duel Masters Online V3.0 BETA (`3.0.0-beta.1`)
 
-**Start here:** [V3.0 BETA guide](docs/V3.0-BETA.md) · [Bot Engine](docs/BOT_ENGINE.md) · [Database & Neon setup](docs/DATABASE.md) · [Deployment guide](docs/DEPLOYMENT.md) · [Testing & Benchmarks](docs/TESTING.md) · [FAQ](FAQ.md) · [Verification report](docs/VERIFICATION.md) · [Privacy](PRIVACY.md)
+An unofficial browser simulator for the [Duel Masters Trading Card Game](<https://duelmasters.fandom.com/wiki/Duel_Masters_(Card_Game)>), written in Go and React. Supports classic **1v1 Duel**, house-rule **2v2 Team Combat**, built-in **AI Bot opponents**, **Tutorial Mode**, and optional **persistent accounts**.
 
-**Duel Masters Online V3.0 BETA** expands the browser simulator with **optional Neon PostgreSQL accounts**, **built-in rule-based AI bot opponents (Beginner & Default)** across 1v1 and 2v2, **12 progressive Tutorial Academy lessons**, **11 verified 40-card pre-made decks**, compact **`DM1:` deck import/export**, **persistent match history (up to 10 visible) & categorized stats**, **host moderation (kick)**, **gzip + ETag caching**, and **Cloudflare / Render free-tier optimizations** — while preserving full no-login guest play!
+[Play Live](https://duel-masters-vt54.onrender.com) · [Project GitHub](https://github.com/fahim-dskun/duelmasters-online) · [Discord](https://discord.gg/umEpkDB) · [Upstream Fork](https://github.com/sindreslungaard/duel-masters)
+
+**Docs:** [V3.0 BETA Notes](docs/V3.0-BETA.md) · [Bot Engine](docs/BOT_ENGINE.md) · [Database Setup](docs/DATABASE.md) · [Deployment Guide](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [FAQ](FAQ.md) · [Verification](docs/VERIFICATION.md) · [Privacy](PRIVACY.md)
 
 > [!IMPORTANT]
-> V3.0 BETA is an active beta release (`3.0.0-beta.1`). All V2.8 multiplayer room, RPS opening, timer, disconnect grace, spectator, and card-engine rules remain intact and tested.
+> **V3.0 BETA (`3.0.0-beta.1`)** is a public beta release. Optional accounts, rule-based bots, Tutorial Academy, 11 pre-made decks, `DM1:` deck codes, match history, and host moderation are newly added on top of the V2.8 engine and multiplayer rooms. Guests can still play everything without signing up.
 
-**Arena update (V1.1):** See [ARENA-UPDATE.md](docs/history/ARENA-UPDATE.md) for the battle UI, effect details, validation and Windows launch steps. Double-click `PLAY.cmd` or `SHARE.cmd` to build on first launch.
+**New to the app?** Scroll down for [Windows quick start](#quick-start-windows), double-click `PLAY.cmd` / `SHARE.cmd` locally, or jump straight onto the live site. Legacy setup notes live in [ARENA-UPDATE.md](docs/history/ARENA-UPDATE.md).
 
-A browser simulator for the [Duel Masters Trading Card Game](<https://duelmasters.fandom.com/wiki/Duel_Masters_(Card_Game)>), featuring **1v1 Duel**, cooperative **2v2 Team Combat**, **Solo vs Bot**, and **Interactive Tutorial Mode**.
+## Screenshots
 
-[Project GitHub](https://github.com/fahim-dskun/duelmasters-online) · [Discord community](https://discord.gg/umEpkDB) · [Based on Forked GitHub](https://github.com/sindreslungaard/duel-masters)
+| Home & Public Rooms | 2v2 Human + Bot Lobby |
+|---|---|
+| ![Home lobby and room directory](docs/screenshots/home-lobby.png) | ![Multiplayer 2v2 lobby with bots and host controls](docs/screenshots/multiplayer-lobby.png) |
+
+| Live Battle Arena | Play vs Bot Setup |
+|---|---|
+| ![Live 1v1 duel vs AI Bot](docs/screenshots/battle-arena.png) | ![Play vs Duel Bot setup modal](docs/screenshots/bot-match-setup.png) |
+
+| Deck Builder (895 Cards) | Pre-Made Deck Library |
+|---|---|
+| ![Deck builder with catalog and filters](docs/screenshots/deck-builder.png) | ![11 verified pre-made decks with mana curve](docs/screenshots/premade-decks.png) |
+
+| Tutorial Academy (12 Lessons) | Match History & Categorized Stats |
+|---|---|
+| ![Interactive Tutorial Academy](docs/screenshots/tutorial-academy.png) | ![Match history and PvP vs Bot statistics](docs/screenshots/match-history.png) |
+
+| Player Settings & Avatars | Mobile Home & Arena |
+|---|---|
+| ![Player settings, avatars, and audio volume](docs/screenshots/player-profile.png) | ![Mobile responsive home](docs/screenshots/mobile-home.png) ![Mobile duel view](docs/screenshots/mobile-arena.png) |
 
 ## Custom rules & differences from official Duel Masters
 
-**This is an unofficial fan simulator with house rules.** The following rules apply to normal website-created rooms in V2.8; they are project-specific choices, not a claim that these are the official tabletop or tournament rules.
+**This is an unofficial fan simulator with house rules.** The rules below apply to normal website-created rooms in V3.0 BETA; they are project-specific choices rather than official tabletop tournament rules.
 
 | Feature | How it works in this simulator |
 |---|---|
@@ -138,14 +158,14 @@ Allow port 3001 through Windows Firewall if prompted.
 
 ## How a game flows
 
-1. **Enter a player name**, choose 1v1 or 2v2, and create a room. Choose Private (default, unlisted) or Public (listed for everyone browsing this server). You become the host.
-2. **Share the invite link or browse Public Rooms.** The home page groups joinable rooms by format after you enter a player name; it refreshes roughly every four seconds. Join opens the room, where you confirm your seat. Full, started, expired and empty rooms are not listed. Private rooms are still joinable via their link or code; they are not password-protected.
-3. **Build a deck.** Every player needs exactly 40 cards, with at most 4 copies of any card. Your saved deck library and player name stay in browser localStorage. The chosen deck and player name are sent to the server for the room/match and kept in memory by default (leave the optional result webhook unset). Other players cannot see your saved deck library. See [privacy and storage](PRIVACY.md).
-4. **Host starts the match** once all seats for the selected mode are ready.
-5. **Determine the starting side.** Once everyone connects, play the 10-second rock-paper-scissors opening. In 2v2, nominate a representative first. Ties replay; missed choices are filled by the server.
-6. **Play in the browser.** In 1v1, players alternate turns; in 2v2, the existing cyclic order is `A1 → B1 → A2 → B2`, starting with the winning team’s first seat. A team loses when both its players are eliminated. Each turn has a 60-second server-controlled clock.
+1. **Pick a name or sign in (optional).** Play immediately as a guest, or create an optional account to sync up to 30 decks, your avatar, match history, and tutorial progress across devices. Choose **1v1** or **2v2**, set **Public** (default, listed in the directory) or **Private** (invite link/code only), and select a turn timer (`Turbo 60s`, `Default 90s`, `Long 120s`, or `No Time Limit`). For solo play, open **Play vs Bot** or **Tutorial Mode** straight from the home page.
+2. **Share the link, browse Public Rooms, or add bots.** Public rooms refresh automatically on the home page and hide once full, started, or closed. In any room lobby, the host can add **Beginner** or **Default** AI bots to empty seats, toggle **Humans replace bots on join**, swap seats, allow spectators, or kick unwanted lobby players/spectators.
+3. **Pick or build a 40-card deck.** Start with any of the **11 verified pre-made decks**, build your own (40 cards, max 4 copies per card), or share decks using compact **`DM1:` deck codes** and plain-text exports. Guest data stays in browser `localStorage`; account data is saved in PostgreSQL. See [privacy and storage](PRIVACY.md).
+4. **Host starts the match** once occupied seats are ready.
+5. **Determine the starting side.** Players (or elected 2v2 representatives) play a 10-second rock-paper-scissors opening. AI bots pick cleanly using fair randomness without seeing human choices.
+6. **Play in the browser.** 1v1 alternates turns; 2v2 cycles `A1 → B1 → A2 → B2` starting with the winning team's first seat. Prompts/triggers pause the turn clock and start a 20-second decision timer, and disconnects get a 120-second cumulative grace bank per player.
 
-Rooms are in-memory. Unstarted rooms expire after six hours; closing a tab does not immediately release your seat. Use Leave room before closing the lobby. Restarting the server clears open rooms and invite links. Even a stable signing secret does not preserve rooms or matches across a restart.
+Rooms live in server memory. Unstarted rooms close automatically after 5 minutes of lobby inactivity (with a 60-second warning), and restarting the server clears active rooms and invite links. Use **Leave room** rather than just closing your tab to free a seat right away.
 
 ### 2v2 rules used by this build
 
@@ -165,14 +185,17 @@ Rooms are in-memory. Unstarted rooms expire after six hours; closing a tab does 
 | Path | Purpose |
 |---|---|
 | `sim/` | Go rules engine, REST API, WebSocket server, card implementations |
-| `sim/api/lobby.go` | In-memory rooms, usernames, deck validation |
+| `sim/game/bot/` | Pure-Go rule-based AI bots (`beginner` and `default`) & hidden-info view |
+| `sim/game/decks/` | Verified pre-made deck library and `DM1:` binary/Base64URL deck codec |
+| `sim/db/` | Optional Neon/PostgreSQL store, Argon2id auth, migrations (`001_init.sql`) |
+| `sim/api/lobby.go` | In-memory rooms, usernames, bot seats, kick revocations, deck validation |
 | `sim/api/handler_lobby.go` | Room HTTP endpoints and signed match tokens |
 | `sim/api/static.go` | Embedded production web app |
-| `web/` | Production React app: home, room lobby, deck builder, game shell |
-| `packages/duel-interface/` | Shared duel table component (`Duel`, `useDuel`, actions, chat) |
+| `web/` | Production React app: home, room lobby, deck builder, tutorial, modals |
+| `packages/duel-interface/` | Shared duel table component (`Duel`, `useDuel`, actions, audio, chat) |
 | `.dev/` | Development harness that auto-creates a 4-player match and switches seats with keys `1`–`5` |
 | `scripts/` | Build, run, share, and development launchers |
-| `sim/tests/` | Engine, card, and 2v2 scenario tests |
+| `sim/tests/` | Engine, card, bot, database, and 2v2 scenario tests |
 
 ### Run the development harness
 

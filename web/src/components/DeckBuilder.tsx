@@ -362,7 +362,7 @@ export function DeckBuilder({
   const missing = DECK_SIZE - current.cards.length;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#060910] text-[#f0f4ff]">
+    <div className="fixed inset-0 z-[1300] flex flex-col bg-[#060910] text-[#f0f4ff]">
       <header className="flex flex-wrap items-center gap-2 border-b border-[#24364d] bg-[#0b1322] px-3 py-2.5 sm:px-5">
         <div className="mr-auto flex items-center gap-2">
           <span className="dm-font-display text-sm font-bold tracking-wider text-[#38d5ff]">

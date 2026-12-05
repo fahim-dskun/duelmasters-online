@@ -1,4 +1,5 @@
 import { cardImageUrl } from "./cardImages";
+import { APP_SHORT_VERSION } from "./version";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AvatarBadge } from "./Avatar";
 import { Opening, TurnClock } from "./Opening";
@@ -1117,7 +1118,7 @@ export function Duel({
               : "dm-sidebar"
           }
         >
-          <div className="dm-brand"><span className="dm-brand-mark">◇</span><div><strong>DUEL MASTERS</strong><small>ARENA / V2.8</small></div></div>
+          <div className="dm-brand"><span className="dm-brand-mark">◇</span><div><strong>DUEL MASTERS</strong><small>ARENA / V{APP_SHORT_VERSION}</small></div></div>
           {isCompact && (
             <div className="flex shrink-0 items-center justify-between">
               <span className="text-sm font-semibold">Chat</span>
