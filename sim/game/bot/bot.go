@@ -412,12 +412,12 @@ func (c *Controller) solveActionPrompt(msg *server.ActionMessage, view *match.Bo
 	// Default card selection prompt.
 	cards := msg.Cards
 
-	// Mana payment solver if prompt asks to tap mana / pay mana cost.
-	if strings.Contains(lower, "mana") && (strings.Contains(lower, "pay") || strings.Contains(lower, "tap")) {
+	// Mana payment solver if prompt asks to tap mana / pay mana cost ("Select N cards from your manazone to play X...").
+	if strings.Contains(lower, "from your manazone to play") || (strings.Contains(lower, "mana") && (strings.Contains(lower, "pay") || strings.Contains(lower, "tap"))) {
 		c.mu.Lock()
 		played := c.attemptedPlayCard
 		c.mu.Unlock()
-		if ids := solveManaPayment(cards, msg.MinSelections, played, view, retry); len(ids) > 0 {
+		if ids := solveManaPaymentWithText(cards, msg.MinSelections, played, lower, view, retry); len(ids) > 0 {
 			act.Cards = ids
 			return act
 		}
@@ -674,6 +674,10 @@ func (c *Controller) wantsMaxSelection(lower string, view *match.BotMatchView) b
 }
 
 func solveManaPayment(cards []server.CardState, requiredCount int, played *match.BotCardView, view *match.BotMatchView, retry int) []string {
+	return solveManaPaymentWithText(cards, requiredCount, played, "", view, retry)
+}
+
+func solveManaPaymentWithText(cards []server.CardState, requiredCount int, played *match.BotCardView, lowerPrompt string, view *match.BotMatchView, retry int) []string {
 	if requiredCount <= 0 {
 		return nil
 	}
@@ -689,6 +693,12 @@ func solveManaPayment(cards []server.CardState, requiredCount int, played *match
 			if l != "" && !seen[l] {
 				seen[l] = true
 				reqCivs = append(reqCivs, l)
+			}
+		}
+	} else if lowerPrompt != "" {
+		for _, civName := range []string{"fire", "water", "nature", "light", "darkness"} {
+			if strings.Contains(lowerPrompt, civName+" civilization") || strings.Contains(lowerPrompt, " "+civName+",") || strings.Contains(lowerPrompt, " "+civName+" ") {
+				reqCivs = append(reqCivs, civName)
 			}
 		}
 	}
@@ -999,7 +1009,7 @@ func (c *Controller) handleTurn(item workItem) {
 		c.attemptedPlayCard = nil
 	}
 	forceAttack := c.endTurnRejectedTurnID == view.TurnID
-	cautiousBreak := c.cautiousTurns >= 3
+	cautiousBreak := c.cautiousTurns >= 3 || view.TurnID >= 60
 	c.mu.Unlock()
 
 	if !c.waitThinking(item.match, item.ref, true) {
@@ -1211,6 +1221,11 @@ func (c *Controller) choosePlayCard(view *match.BotMatchView) *match.BotCardView
 		}
 		score := hc.ManaCost * 100
 		if hc.IsCreature {
+			lowerName := strings.ToLower(hc.Name)
+			// Avoid preventing an imminent opponent deck-out or deadlocking late turns with Corile top-decking.
+			if strings.Contains(lowerName, "corile") && (minOpponentDeckCount(view) <= 3 || view.TurnID >= 120) {
+				continue
+			}
 			score += 300 + hc.BasePower/50
 			if hc.IsSpeedAttacker {
 				score += 220
@@ -1320,6 +1335,15 @@ func (c *Controller) chooseCombatAction(view *match.BotMatchView, forceAttack bo
 				if !att.CantAttackCreature && !triedCreature[att.ID] && hasAnyTappedTarget(&opp) {
 					return "attack_creature", att.ID, opp.Seat
 				}
+			}
+		}
+	}
+
+	// Late-game stalemate protection: if bounce/control mirrors push past Turn 80, commit to attacks directly.
+	if view.TurnID >= 80 {
+		for _, att := range ready {
+			if !att.CantAttackPlayer && !triedPlayer[att.ID] {
+				return "attack_player", att.ID, targetOpp.Seat
 			}
 		}
 	}
@@ -1446,6 +1470,16 @@ func pickTargetOpponent(view *match.BotMatchView) *match.BotPlayerView {
 		}
 	}
 	return best
+}
+
+func minOpponentDeckCount(view *match.BotMatchView) int {
+	minDeck := 999
+	for _, opp := range view.Opponents {
+		if !opp.Eliminated && opp.DeckCount < minDeck {
+			minDeck = opp.DeckCount
+		}
+	}
+	return minDeck
 }
 
 func untappedBlockers(opp *match.BotPlayerView) []match.BotCardView {

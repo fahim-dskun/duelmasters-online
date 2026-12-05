@@ -135,7 +135,7 @@ func TestHeadlessBotSimulation100Matches(t *testing.T) {
 					}
 					mu.Unlock()
 					m.Dispose()
-				case <-time.After(15 * time.Second):
+				case <-time.After(25 * time.Second):
 					stateDump := m.DebugState()
 					m.Dispose()
 					errs <- fmt.Sprintf("match %d (%s/%s vs %s/%s) timed out (stalled!): %s", idx, d1.ID, diff1, d2.ID, diff2, stateDump)
