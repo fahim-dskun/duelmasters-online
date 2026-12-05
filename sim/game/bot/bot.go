@@ -54,10 +54,14 @@ type Controller struct {
 	lastTurnEndedID       uint64
 	cautiousTurns         int
 
-	events     chan workItem
-	stopCh     chan struct{}
-	stopOnce   sync.Once
-	debugTrace []string
+	queueMu        sync.Mutex
+	pendingOpening []workItem
+	pendingPrompts []workItem
+	pendingTurn    *workItem
+	wake           chan struct{}
+	stopCh         chan struct{}
+	stopOnce       sync.Once
+	debugTrace     []string
 }
 
 func (c *Controller) recordTrace(msg string) {
@@ -97,7 +101,7 @@ func NewController(difficulty string, delayMinMs, delayMaxMs int, seed int64) ma
 		triedCards:          make(map[string]bool),
 		triedAttackPlayer:   make(map[string]bool),
 		triedAttackCreature: make(map[string]bool),
-		events:              make(chan workItem, 16),
+		wake:                make(chan struct{}, 1),
 		stopCh:              make(chan struct{}),
 	}
 }
@@ -148,46 +152,57 @@ func (c *Controller) enqueue(item workItem) {
 		return
 	default:
 	}
-	select {
-	case c.events <- item:
-	case <-c.stopCh:
-	default:
-		// Requeue carefully without dropping workPrompt or workOpening items.
-		var kept []workItem
-		droppedTurn := false
-		for {
-			select {
-			case existing := <-c.events:
-				if !droppedTurn && existing.kind == workTurn {
-					droppedTurn = true
-					continue
-				}
-				kept = append(kept, existing)
-			default:
-				goto drained
-			}
-		}
-	drained:
-		for _, k := range kept {
-			select {
-			case c.events <- k:
-			default:
-			}
-		}
-		select {
-		case c.events <- item:
-		case <-c.stopCh:
-		default:
-		}
+	c.queueMu.Lock()
+	switch item.kind {
+	case workOpening:
+		c.pendingOpening = append(c.pendingOpening, item)
+	case workPrompt:
+		c.pendingPrompts = append(c.pendingPrompts, item)
+	case workTurn:
+		copyItem := item
+		c.pendingTurn = &copyItem
 	}
+	c.queueMu.Unlock()
+
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (c *Controller) popWork() (workItem, bool) {
+	c.queueMu.Lock()
+	defer c.queueMu.Unlock()
+	if len(c.pendingOpening) > 0 {
+		item := c.pendingOpening[0]
+		c.pendingOpening = c.pendingOpening[1:]
+		return item, true
+	}
+	if len(c.pendingPrompts) > 0 {
+		item := c.pendingPrompts[0]
+		c.pendingPrompts = c.pendingPrompts[1:]
+		return item, true
+	}
+	if c.pendingTurn != nil {
+		item := *c.pendingTurn
+		c.pendingTurn = nil
+		return item, true
+	}
+	return workItem{}, false
 }
 
 func (c *Controller) run() {
 	for {
-		select {
-		case <-c.stopCh:
-			return
-		case item := <-c.events:
+		for {
+			select {
+			case <-c.stopCh:
+				return
+			default:
+			}
+			item, ok := c.popWork()
+			if !ok {
+				break
+			}
 			if item.match == nil || item.ref == nil || item.match.IsEnding() {
 				continue
 			}
@@ -199,6 +214,12 @@ func (c *Controller) run() {
 			case workTurn:
 				c.handleTurn(item)
 			}
+		}
+
+		select {
+		case <-c.stopCh:
+			return
+		case <-c.wake:
 		}
 	}
 }

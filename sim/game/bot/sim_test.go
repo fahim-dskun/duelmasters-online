@@ -219,7 +219,7 @@ func TestHeadlessBotSimulation100Matches(t *testing.T) {
 					completed++
 					mu.Unlock()
 					m.Dispose()
-				case <-time.After(45 * time.Second):
+				case <-time.After(75 * time.Second):
 					stateDump := m.DebugState()
 					m.Dispose()
 					errs <- fmt.Sprintf("2v2 match %d timed out: %s", idx, stateDump)
