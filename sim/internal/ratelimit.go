@@ -8,6 +8,7 @@ import (
 type entry struct {
 	Attempts     int
 	FirstAttempt time.Time
+	WindowMs     int64
 }
 
 var store map[string]*entry = map[string]*entry{}
@@ -17,19 +18,34 @@ func RateLimited(identifier string, requestsAllowed int, perMs int64) (rateLimit
 	mutex.Lock()
 	defer mutex.Unlock()
 
+	now := time.Now()
+	if len(store) > 2048 {
+		for k, v := range store {
+			w := v.WindowMs
+			if w <= 0 {
+				w = perMs
+			}
+			if v.FirstAttempt.Add(time.Duration(w) * time.Millisecond).Before(now) {
+				delete(store, k)
+			}
+		}
+	}
+
 	e, ok := store[identifier]
 
 	if !ok {
 		store[identifier] = &entry{
 			Attempts:     1,
-			FirstAttempt: time.Now(),
+			FirstAttempt: now,
+			WindowMs:     perMs,
 		}
 		return false
 	}
 
-	if e.FirstAttempt.Add(time.Duration(perMs) * time.Millisecond).Before(time.Now()) {
-		e.FirstAttempt = time.Now()
+	if e.FirstAttempt.Add(time.Duration(perMs) * time.Millisecond).Before(now) {
+		e.FirstAttempt = now
 		e.Attempts = 0
+		e.WindowMs = perMs
 	}
 
 	if e.Attempts >= requestsAllowed {
