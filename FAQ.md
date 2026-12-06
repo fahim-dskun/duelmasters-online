@@ -66,4 +66,4 @@
 
 **What happens if a player disconnects?** Active matches pause the turn and decision clocks while counting down from each player's 120-second cumulative grace bank across reconnects. Reconnecting resumes play smoothly; running out of grace forfeits in 1v1 or eliminates only that player in 2v2.
 
-**Where are the source repository and live site?** Source code is on [GitHub](https://github.com/fahim-dskun/duelmasters-online), and the hosted build is live at [duel-masters-vt54.onrender.com](https://duel-masters-vt54.onrender.com).
+**Where are the source repository and live site?** Source code is on [GitHub](https://github.com/fahim-dskun/duelmasters-online), and the hosted build is live at [duelmasters.dskun.dev](https://duelmasters.dskun.dev/).

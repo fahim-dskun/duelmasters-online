@@ -2,7 +2,7 @@
 
 An unofficial browser simulator for the [Duel Masters Trading Card Game](<https://duelmasters.fandom.com/wiki/Duel_Masters_(Card_Game)>), written in Go and React. Supports classic **1v1 Duel**, house-rule **2v2 Team Combat**, built-in **AI Bot opponents**, **Tutorial Mode**, and optional **persistent accounts**.
 
-[Play Live](https://duel-masters-vt54.onrender.com) · [Project GitHub](https://github.com/fahim-dskun/duelmasters-online) · [Discord](https://discord.gg/umEpkDB) · [Upstream Fork](https://github.com/sindreslungaard/duel-masters)
+[Play Live](https://duelmasters.dskun.dev/) · [Project GitHub](https://github.com/fahim-dskun/duelmasters-online) · [Discord](https://discord.gg/umEpkDB) · [Upstream Fork](https://github.com/sindreslungaard/duel-masters)
 
 **Docs:** [V3.0 BETA Notes](docs/V3.0-BETA.md) · [Bot Engine](docs/BOT_ENGINE.md) · [Database Setup](docs/DATABASE.md) · [Deployment Guide](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [FAQ](FAQ.md) · [Verification](docs/VERIFICATION.md) · [Privacy](PRIVACY.md)
 
