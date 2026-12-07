@@ -1,6 +1,6 @@
 # Frequently asked questions
 
-## V3.0 BETA: Accounts, Bots, Tutorial & Decks
+## V1.0 BETA: Accounts, Bots, Tutorial & Decks
 
 **Do I have to create an account to play?** No. Registration is completely optional. Selecting **Continue as Guest** lets you play multiplayer 1v1/2v2, vs Bot matches, Interactive Tutorial Mode, build/import/export decks, browse all 11 pre-made decks, spectate, and keep local match history/stats in your browser.
 

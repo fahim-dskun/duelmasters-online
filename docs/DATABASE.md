@@ -1,6 +1,6 @@
 # Database Integration & Neon PostgreSQL Free Tier Guide
 
-Duel Masters Online V3.0 BETA uses PostgreSQL (`github.com/jackc/pgx/v5`) for optional persistent accounts, decks, match results, statistics, and tutorial progress.
+Duel Masters Online V1.0 BETA uses PostgreSQL (`github.com/jackc/pgx/v5`) for optional persistent accounts, decks, match results, statistics, and tutorial progress.
 
 ## 1. Free-Tier & Scale-to-Zero Design
 

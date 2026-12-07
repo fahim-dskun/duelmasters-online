@@ -1,6 +1,6 @@
 # Rule-Based AI Bot Engine (`sim/game/bot/`)
 
-Duel Masters Online V3.0 BETA embeds a pure-Go, zero-external-API AI engine directly inside `sim/game/bot/` integrated through `sim/game/match/bot_hooks.go`.
+Duel Masters Online V1.0 BETA embeds a pure-Go, zero-external-API AI engine directly inside `sim/game/bot/` integrated through `sim/game/match/bot_hooks.go`.
 
 ## 1. Architecture & Hidden-Information Isolation
 

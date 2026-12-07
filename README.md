@@ -1,13 +1,13 @@
-# Duel Masters Online V3.0 BETA (`3.0.0-beta.1`)
+# Duel Masters Online V1.0 BETA — Release (`1.0.0-beta.1`)
 
 An unofficial browser simulator for the [Duel Masters Trading Card Game](<https://duelmasters.fandom.com/wiki/Duel_Masters_(Card_Game)>), written in Go and React. Supports classic **1v1 Duel**, house-rule **2v2 Team Combat**, built-in **AI Bot opponents**, **Tutorial Mode**, and optional **persistent accounts**.
 
 [Play Live](https://duelmasters.dskun.dev/) · [Project GitHub](https://github.com/fahim-dskun/duelmasters-online) · [Discord](https://discord.gg/umEpkDB) · [Upstream Fork](https://github.com/sindreslungaard/duel-masters)
 
-**Docs:** [V3.0 BETA Notes](docs/V3.0-BETA.md) · [Bot Engine](docs/BOT_ENGINE.md) · [Database Setup](docs/DATABASE.md) · [Deployment Guide](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [FAQ](FAQ.md) · [Verification](docs/VERIFICATION.md) · [Privacy](PRIVACY.md)
+**Docs:** [V1.0 BETA Notes](docs/V1.0-BETA.md) · [Bot Engine](docs/BOT_ENGINE.md) · [Database Setup](docs/DATABASE.md) · [Deployment Guide](docs/DEPLOYMENT.md) · [Testing](docs/TESTING.md) · [FAQ](FAQ.md) · [Verification](docs/VERIFICATION.md) · [Privacy](PRIVACY.md)
 
 > [!IMPORTANT]
-> **V3.0 BETA (`3.0.0-beta.1`)** is a public beta release. Optional accounts, rule-based bots, Tutorial Academy, 11 pre-made decks, `DM1:` deck codes, match history, and host moderation are newly added on top of the V2.8 engine and multiplayer rooms. Guests can still play everything without signing up.
+> **V1.0 BETA — Release (`1.0.0-beta.1`)** is the first public beta release for Duel Masters Online, featuring optional persistent accounts, rule-based AI bots, Tutorial Academy, 11 pre-made decks, `DM1:` deck codes, match history, host moderation, and a modernized dark arena & hub UI. Guests can still play everything without signing up.
 
 **New to the app?** Scroll down for [Windows quick start](#quick-start-windows), double-click `PLAY.cmd` / `SHARE.cmd` locally, or jump straight onto the live site. Legacy setup notes live in [ARENA-UPDATE.md](docs/history/ARENA-UPDATE.md).
 
@@ -35,7 +35,7 @@ An unofficial browser simulator for the [Duel Masters Trading Card Game](<https:
 
 ## Custom rules & differences from official Duel Masters
 
-**This is an unofficial fan simulator with house rules.** The rules below apply to normal website-created rooms in V3.0 BETA; they are project-specific choices rather than official tabletop tournament rules.
+**This is an unofficial fan simulator with house rules.** The rules below apply to normal website-created rooms in V1.0 BETA; they are project-specific choices rather than official tabletop tournament rules.
 
 | Feature | How it works in this simulator |
 |---|---|
@@ -61,7 +61,7 @@ The opening RPS selects the starting side only; it does not change team seating 
 | Pre-Made Decks & `DM1:` | 11 verified 40-card decks (adapted DM-02/06/08/10 classics + custom mono/multiciv archetypes) plus compact `DM1:` deck import/export and plain-text decklists. |
 | History & Moderation | Up to 10 visible recent matches & separated category win/loss stats (`pvp_1v1`, `pvp_2v2`, `bot_beginner`, `bot_default`, `bot_mixed`, `mixed_teams`; excludes tutorials & `no_contest`); host kick with room-scoped rejoin revocations. |
 
-Read the [V3.0 BETA guide](docs/V3.0-BETA.md), [Bot Engine docs](docs/BOT_ENGINE.md), [Database guide](docs/DATABASE.md), [V2.8 release notes](docs/V2.8.md), [V2.5 notes](docs/V2.5.md), and [FAQ](FAQ.md). Card-specific team interactions have not been exhaustively audited across every set. See [known limitations](#known-limitations) and [TESTING.md](docs/TESTING.md).
+Read the [V1.0 BETA guide](docs/V1.0-BETA.md), [Bot Engine docs](docs/BOT_ENGINE.md), [Database guide](docs/DATABASE.md), [V2.8 release notes](docs/V2.8.md), [V2.5 notes](docs/V2.5.md), and [FAQ](FAQ.md). Card-specific team interactions have not been exhaustively audited across every set. See [known limitations](#known-limitations) and [TESTING.md](docs/TESTING.md).
 
 ## Credits and AI disclosure
 
@@ -317,7 +317,7 @@ The legacy server-to-server endpoints remain available:
 | `GET/POST/PUT/DELETE /api/account/decks*`, `history`, `tutorial`, `migrate` | authenticated session + CSRF |
 | `POST /api/rooms/{id}/bots*`, `POST /api/rooms/{id}/kick` | host room token |
 | `POST /api/tutorial/start` | public (launches Beginner bot tutorial match) |
-| `GET /api/health` | public (`version: "3.0.0-beta.1"`) |
+| `GET /api/health` | public (`version: "1.0.0-beta.1"`) |
 | `POST /api/rooms` | public: `{ username, avatar?, deck?, mode?, public?, turnTimer?, allowSpectators?, spectatorRevealHands?, allowHumansReplaceBots? }` |
 | `GET /api/rooms/{id}` | public; optional room token reveals your seat, spectator slot, swap status, and deck |
 | `POST /api/rooms/{id}/join` | public: `{ username, avatar?, deck?, spectate? }` |

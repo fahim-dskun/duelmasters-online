@@ -26,7 +26,7 @@ def route_handler(route):
         return dict(**row,public=True,spectatorRevealHands=True,started=False,spectators=[],seats=seats,yourSeat=1 if own else 0,isHost=own,isReady=own and len(room_deck)==40,yourDeck=room_deck if own else [],hasBotSeats=False,isTutorial=False)
     if path.startswith('/api/'):
         requests.append((req.method,path,req.post_data_json if req.method in ('POST','PUT') else None))
-        if path=='/api/health':send(dict(status='ok',version='3.0.0-beta.1',cards=10,rooms=2,time=0));return
+        if path=='/api/health':send(dict(status='ok',version='1.0.0-beta.1',cards=10,rooms=2,time=0));return
         if path=='/api/auth/me':send(dict(authenticated=False,authEnabled=False,dbAvailable=True));return
         if path=='/api/decks/templates':send([]);return
         if path=='/api/cards':send(cards);return
@@ -53,11 +53,11 @@ with sync_playwright() as pw:
         page.locator('#nickname').fill('Alice');expect(page.get_by_text('Solo host room')).to_be_visible();expect(page.get_by_text('Team host room')).to_be_visible()
         assert page.locator('.dm-public-group').count()==2
         assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
-        assert page.locator('link[rel=icon]').get_attribute('href')=='/arena-icon-v201.png'
+        assert page.locator('link[rel=icon]').first.get_attribute('href')=='/favicon.svg?v=1'
         assert page.get_by_role('link',name='Discord').get_attribute('href')=='https://discord.gg/umEpkDB'
         footer_text=page.locator('footer').inner_text()
         assert 'Created by Dskun' in footer_text, footer_text
-        assert 'Version 3.0 BETA' in footer_text, footer_text
+        assert 'Version 1.0 BETA' in footer_text, footer_text
         assert 'Shobu.io' not in footer_text and 'Original GitHub' not in footer_text, footer_text
         expect(page.get_by_text('Play vs Bot')).to_be_visible()
         expect(page.get_by_text('Tutorial Mode')).to_be_visible()

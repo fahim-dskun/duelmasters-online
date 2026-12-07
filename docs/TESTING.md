@@ -1,4 +1,4 @@
-# Testing, Verification & Performance Benchmarks (`V3.0 BETA`)
+# Testing, Verification & Performance Benchmarks (`V1.0 BETA`)
 
 ## 1. Automated Test Suites
 
@@ -12,7 +12,7 @@
 | TypeScript & Frontend Build | `npm run build --prefix packages/duel-interface && npm run build --prefix web` | Strict `tsc -b` + Vite production bundle |
 | Node Validation Tests | `node --test validation/*.test.mjs` | 18 unit tests: Web Audio synthesis & V3 volume/cues, `DM1:` codec & validation, card image base resolution, guest localStorage history cap/stats/tutorial isolation |
 | Playwright Browser Smoke | `python validation/arena-browser-smoke.py && python validation/lobby-browser-smoke.py` | Responsive (`1440x900`, `390x844`, `320x568`) UI checks, V3 footer links/text, Play vs Bot & Tutorial controls, zero horizontal overflow |
-| Live Container E2E Smoke | `node validation/hosted-smoke.mjs` | Docker image boot, `/api/health` (`3.0.0-beta.1`), `/api/decks/templates` (11 decks), `/api/decks/code/*`, `/api/tutorial/start`, 1v1 & 2v2 WebSockets, RPS, turn clocks |
+| Live Container E2E Smoke | `node validation/hosted-smoke.mjs` | Docker image boot, `/api/health` (`1.0.0-beta.1`), `/api/decks/templates` (11 decks), `/api/decks/code/*`, `/api/tutorial/start`, 1v1 & 2v2 WebSockets, RPS, turn clocks |
 
 ## 2. Measured Resource & Load Results (`TestLoadAndResourceFootprint`)
 

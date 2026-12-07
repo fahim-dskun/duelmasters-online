@@ -28,8 +28,8 @@ RUN go mod download \
 
 FROM alpine:3
 
-LABEL org.opencontainers.image.title="Duel Masters Online V3.0 BETA" \
-      org.opencontainers.image.version="3.0.0-beta.1"
+LABEL org.opencontainers.image.title="Duel Masters Online V1.0 BETA" \
+      org.opencontainers.image.version="1.0.0-beta.1"
 
 RUN adduser -D -H appuser
 WORKDIR /app

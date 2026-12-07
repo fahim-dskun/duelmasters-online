@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#111e36" />
+      <stop offset="55%" stop-color="#08101e" />
+      <stop offset="100%" stop-color="#050811" />
+    </linearGradient>
+    <linearGradient id="rim" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38d5ff" />
+      <stop offset="50%" stop-color="#00b8f0" />
+      <stop offset="100%" stop-color="#e5bd65" />
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="42%" r="52%">
+      <stop offset="0%" stop-color="#38d5ff" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#38d5ff" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="dmFill" x1="32" y1="18" x2="32" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="70%" stop-color="#dff6ff" />
+      <stop offset="100%" stop-color="#93e2ff" />
+    </linearGradient>
+    <linearGradient id="gold" x1="32" y1="8" x2="32" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="100%" stop-color="#e5bd65" />
+    </linearGradient>
+  </defs>
+
+  <!-- Crisp rounded tactical badge -->
+  <rect x="3" y="3" width="58" height="58" rx="14" fill="url(#bg)" stroke="url(#rim)" stroke-width="3.5" />
+  <rect x="6" y="6" width="52" height="52" rx="11" fill="url(#glow)" />
+
+  <!-- Top mana diamond spark -->
+  <path d="M32 9.5L36.2 14.5L32 19.5L27.8 14.5Z" fill="url(#gold)" />
+
+  <!-- Bold geometric DM monogram optimized for 16px legibility -->
+  <!-- D -->
+  <path d="M12.5 23H21.2C26.9 23 30.2 26.5 30.2 33.5C30.2 40.5 26.9 44 21.2 44H12.5V23ZM17.6 27.6V39.4H20.8C23.6 39.4 25 37.5 25 33.5C25 29.5 23.6 27.6 20.8 27.6H17.6Z" fill="url(#dmFill)" />
+  <!-- M -->
+  <path d="M33.2 44V23H38.5L42.8 34.4L47.1 23H52.3V44H47.6V32.2L44.2 41H41.3L37.9 32.2V44H33.2Z" fill="url(#dmFill)" />
+
+  <!-- Bottom cyan mana underline bar -->
+  <rect x="14" y="48.5" width="36" height="3.2" rx="1.6" fill="#38d5ff" opacity="0.92" />
+</svg>

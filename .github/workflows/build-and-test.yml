@@ -1,4 +1,4 @@
-name: Duel Masters Online V3.0 BETA CI
+name: Duel Masters Online V1.0 BETA CI
 on:
   push:
     branches: [develop, main, master, production]
@@ -88,5 +88,5 @@ jobs:
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o ../dist/duel-masters.exe ./cmd/duel-masters
       - uses: actions/upload-artifact@v4
         with:
-          name: duel-masters-v3.0-beta-windows
+          name: duel-masters-v1.0-beta-windows
           path: dist/duel-masters.exe

@@ -42,6 +42,8 @@ func (api *API) webHandler() http.HandlerFunc {
 				w.Header().Set("Cache-Control", "no-cache")
 			} else if strings.HasPrefix(requested, "assets/") {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "public, max-age=86400")
 			}
 			files.ServeHTTP(w, r)
 			return

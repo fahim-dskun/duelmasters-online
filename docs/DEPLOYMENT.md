@@ -70,9 +70,9 @@ Deploy the frontend and Go backend together (`timer_update`, `chat_history`, roo
 
 ---
 
-## V3.0 BETA Deployment: Render Free + Neon PostgreSQL + Cloudflare
+## V1.0 BETA Deployment: Render Free + Neon PostgreSQL + Cloudflare
 
-V3.0 BETA preserves zero-cost deployment on Render Free Tier while adding optional persistent PostgreSQL accounts and Cloudflare custom-domain readiness.
+V1.0 BETA preserves zero-cost deployment on Render Free Tier while adding optional persistent PostgreSQL accounts and Cloudflare custom-domain readiness.
 
 ### 1. Render Free Web Service (`render.yaml`)
 
@@ -103,9 +103,9 @@ See [DATABASE.md](DATABASE.md) for creating a Neon Free project, running migrati
 - **Origin Validation**: Set `PUBLIC_BASE_URL=https://yourdomain.com` (and `ALLOWED_ORIGINS` if serving `www` + apex) plus `TRUST_PROXY=true`.
 - **Caching**: API JSON/auth routes carry `Cache-Control: no-store` (`no-store, private` for private/account/lobby endpoints) so Cloudflare does not cache sensitive responses; static `/api/cards` (`ETag` + `max-age=3600`) and hashed `/assets/*` bundles support fast edge caching cleanly.
 
-### 4. V3.0 BETA Smoke Verification
+### 4. V1.0 BETA Smoke Verification
 
 After deploying, verify:
-1. `GET /api/health` returns `"version": "3.0.0-beta.1"`, `"webReady": true`, `"authEnabled": true` (if configured), and positive `cards` count.
+1. `GET /api/health` returns `"version": "1.0.0-beta.1"`, `"webReady": true`, `"authEnabled": true` (if configured), and positive `cards` count.
 2. Guest Play vs Bot (1v1 & 2v2), Pre-Made Decks (11 decks), Tutorial Academy (12 lessons), and `DM1:` import/export work cleanly without login.
 3. Optional Sign Up displays single-use recovery codes, persists across reloads, migrates guest decks cleanly, and allows Account Deletion.

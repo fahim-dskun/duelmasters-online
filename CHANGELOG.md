@@ -1,6 +1,9 @@
-# V3.0 BETA (`3.0.0-beta.1`) — Accounts, AI Bots, Training Academy, Decks & Free-Tier Expansion
+# V1.0 BETA — Release (`1.0.0-beta.1`) — Public Launch, Modern UI, Accounts, AI Bots & Academy
 
-- **Centralized Versioning (`3.0.0-beta.1`)**: Added centralized Go (`sim/internal/version.go`) and TypeScript (`packages/duel-interface/version.ts`) version constants powering `/api/health`, headers, badges, manifests, Docker labels, and CI artifact names while preserving all historical version records.
+- **Modern Hub & Arena Overhaul, Link Embeds & Tab Favicon**:
+  - Added rich Open Graph / Twitter preview banner (`og-banner.png`) and custom crisp `DM` geometric SVG/PNG browser favicons (`favicon.svg`, `favicon-32x32.png`, `apple-touch-icon.png`).
+  - Overhauled the home command bar, mode hub cards, custom dark scrollbars, and Battle Arena zones (`battle.css`) to a unified dark obsidian-cyan-gold vs crimson-ember tactical aesthetic with zero gameplay changes.
+- **Centralized Versioning (`1.0.0-beta.1`)**: Centralized Go (`sim/internal/version.go`) and TypeScript (`packages/duel-interface/version.ts`) version constants powering `/api/health`, headers, badges, manifests, Docker labels, and CI artifact names while preserving all historical version records.
 - **Optional Persistent Accounts & Neon PostgreSQL (`sim/db/`)**:
   - Added Sign Up, Log In, Log Out, Continue as Guest, Profile/Password/Delete Account, local-to-cloud data migration, and single-use hashed Recovery Codes (min 15-char passwords, Unicode/spaces supported, bounded Argon2id concurrency, hashed session cookies with `HttpOnly`/`Secure`/`SameSite`, CSRF tokens, and origin validation).
   - Implemented `pgx/v5` pool (`DB_POOL_MAX_CONNS <= 5`, `MinConns: 0` for Neon scale-to-zero, versioned SQL migration `001_init.sql` with advisory lock) plus graceful automatic fallback to guest in-memory storage when `DATABASE_URL` is unset or unreachable.
@@ -16,7 +19,7 @@
   - Retained up to 10 newest-first match summaries (`MatchHistoryModal`) and separated lifetime stats (`pvp_1v1`, `pvp_2v2`, `bot_beginner`, `bot_default`, `bot_mixed`, `mixed_teams`), excluding tutorials and `no_contest` matches, with Clear History preserving lifetime statistics and webhook delivery disabled for bot/tutorial matches.
 - **Host Moderation, UI/UX, Audio & Render/Cloudflare Optimization**:
   - Added host Kick moderation for lobby players and spectators (with room-scoped rejoin revocations and clear kicked notice) without interrupting in-match active duelists.
-  - Updated Footer (`Created by Dskun — Project GitHub · Discord · Based on Forked GitHub`, `Version 3.0 BETA`), Settings volume slider (`dm.volume.v1`), Settings -> Deck Builder modal stacking, Arena/Opening V3.0 BETA labels, and 11 new synthesized Web Audio cues (`battleEffects.ts`).
+  - Updated Footer (`Created by Dskun — Project GitHub · Discord · Based on Forked GitHub`, `Version 1.0 BETA`), Settings volume slider (`dm.volume.v1`), Settings -> Deck Builder modal stacking, Arena/Opening V1.0 BETA labels, and 11 new synthesized Web Audio cues (`battleEffects.ts`).
   - Added configurable response gzip compression (`middleware_gzip.go`), cache headers (`ETag`, `Cache-Control`), trust-proxy handling (`TRUST_PROXY`), and Render free-tier resource limits (`MAX_ACTIVE_MATCHES`, `MAX_CONCURRENT_BOT_MATCHES`, `GOMEMLIMIT=384MiB`).
 
 # V2.8 — Timers, Pause/Grace, Persistent Rooms, Spectators, Dynamic Power & Avatars

@@ -1,6 +1,6 @@
 # Privacy, Browser Storage & Optional Accounts
 
-Duel Masters Online V3.0 BETA supports both **no-account Guest play** (browser storage only) and **optional server accounts** backed by PostgreSQL (such as Neon Free Tier).
+Duel Masters Online V1.0 BETA supports both **no-account Guest play** (browser storage only) and **optional server accounts** backed by PostgreSQL (such as Neon Free Tier).
 
 ## 1. Guest Browser Storage (`localStorage` / `sessionStorage`)
 

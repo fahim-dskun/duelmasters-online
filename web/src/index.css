@@ -5,20 +5,44 @@
 @source "../../packages/duel-interface/**/*.{js,jsx,ts,tsx}";
 
 :root {
-  --dm-bg-main: #060910;
-  --dm-bg-secondary: #0b1322;
-  --dm-bg-panel: #101b2d;
+  --dm-bg-main: #050811;
+  --dm-bg-secondary: #0a1222;
+  --dm-bg-panel: #0f1b2e;
   --dm-blue-primary: #00b8f0;
   --dm-cyan-energy: #38d5ff;
   --dm-gold: #e5bd65;
-  --dm-crimson: #b91c24;
-  --dm-text-primary: #f0f4ff;
+  --dm-crimson: #ef4444;
+  --dm-text-primary: #f1f5f9;
   --dm-text-secondary: #94a3b8;
-  --dm-border-panel: #24364d;
+  --dm-border-panel: #1f324a;
   --dm-font-display: "Cinzel", Georgia, "Times New Roman", serif;
   --dm-font-sans:
     "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     sans-serif;
+  color-scheme: dark;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 213, 255, 0.28) rgba(6, 9, 16, 0.5);
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(6, 9, 16, 0.45);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(56, 213, 255, 0.25);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 213, 255, 0.45);
 }
 
 html,
@@ -44,28 +68,46 @@ body {
   font-family: var(--dm-font-display);
 }
 
-/* Layered atmospheric navy-to-black arena entrance */
+/* Layered atmospheric navy-to-obsidian arena entrance */
 .dm-home-bg {
   position: relative;
   overflow-x: hidden;
   background:
     radial-gradient(
-      ellipse 72% 42% at 50% 14%,
-      rgba(0, 184, 240, 0.14) 0%,
-      rgba(11, 19, 34, 0.72) 52%,
+      ellipse 78% 44% at 50% 10%,
+      rgba(0, 184, 240, 0.16) 0%,
+      rgba(10, 18, 34, 0.72) 52%,
       transparent 82%
     ),
     radial-gradient(
-      ellipse 52% 28% at 50% 16%,
-      rgba(185, 28, 36, 0.08) 0%,
+      ellipse 42% 28% at 15% 26%,
+      rgba(229, 189, 101, 0.06) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 48% 30% at 85% 22%,
+      rgba(239, 68, 68, 0.07) 0%,
       transparent 72%
     ),
     linear-gradient(
       180deg,
       var(--dm-bg-secondary) 0%,
       var(--dm-bg-main) 54%,
-      #04060b 100%
+      #03050a 100%
     );
+}
+
+.dm-home-bg::before {
+  content: "";
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(56, 213, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 213, 255, 0.03) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 18%, black 15%, transparent 90%);
+  z-index: 0;
 }
 
 .dm-home-vignette {
@@ -145,18 +187,49 @@ body {
 
 .dm-home-panel {
   position: relative;
-  border-radius: 10px;
-  border: 1px solid var(--dm-border-panel);
+  border-radius: 14px;
+  border: 1px solid rgba(36, 56, 82, 0.85);
   background: linear-gradient(
     165deg,
-    rgba(19, 32, 54, 0.86) 0%,
-    rgba(11, 19, 34, 0.9) 100%
+    rgba(16, 28, 48, 0.88) 0%,
+    rgba(8, 14, 26, 0.94) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 0 32px rgba(0, 184, 240, 0.035),
+    0 20px 46px -14px rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(12px);
+}
+
+.dm-hub-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid rgba(36, 56, 82, 0.85);
+  background: linear-gradient(
+    165deg,
+    rgba(15, 27, 48, 0.9) 0%,
+    rgba(8, 14, 26, 0.95) 100%
   );
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    inset 0 0 28px rgba(0, 184, 240, 0.03),
-    0 18px 42px -12px rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(10px);
+    0 10px 26px -10px rgba(0, 0, 0, 0.7);
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+.dm-hub-card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 16px 32px -12px rgba(0, 184, 240, 0.22);
+}
+
+.dm-hub-card:active {
+  transform: translateY(0px) scale(0.99);
 }
 
 .dm-home-panel::before {

@@ -9,11 +9,12 @@ async function req(path, method='GET', body, token, expected=200) {
   const text=await res.text(); assert.equal(res.status,expected,`${method} ${path}: ${text.slice(0,200)}`);
   return text ? JSON.parse(text) : null;
 }
-const health=await req('/api/health'); assert.equal(health.version,"3.0.0-beta.1"); assert.equal(health.webReady,true); assert.equal(health.localDev,false); assert.ok(health.cards>0);
+const health=await req('/api/health'); assert.equal(health.version,"1.0.0-beta.1"); assert.equal(health.webReady,true); assert.equal(health.localDev,false); assert.ok(health.cards>0);
 const html=await fetch(base+'/'); assert.equal(html.status,200); const source=await html.text(); assert.match(source,/<div id="root">/);
 for (const [,path] of source.matchAll(/(?:src|href)="(\/assets\/[^\"]+)"/g)) {const asset=await fetch(base+path); assert.equal(asset.status,200);}
 assert.equal((await fetch(base+'/assets/missing-test.js')).status,404);
-const favicon=await fetch(base+'/arena-icon-v201.png'); assert.equal(favicon.status,200); assert.match(favicon.headers.get('content-type'),/image\/png/); assert.match(source,/arena-icon-v201\.png/);
+const favicon=await fetch(base+'/favicon.svg?v=1'); assert.equal(favicon.status,200); assert.match(favicon.headers.get('content-type'),/image\/svg\+xml/); assert.match(source,/favicon\.svg/);
+const og=await fetch(base+'/og-banner.png?v=1'); assert.equal(og.status,200); assert.match(og.headers.get('content-type'),/image\/png/); assert.match(source,/og:image/);
 assert.equal((await fetch(base+'/api/health',{headers:{Origin:'https://untrusted.example'}})).status,403);
 const cards=await req('/api/cards'); assert.equal(cards.length,health.cards); assert.ok(cards.some(c=>c.text?.length));
 const authMe=await req('/api/auth/me'); assert.equal(authMe.user ?? null, null);

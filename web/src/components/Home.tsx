@@ -424,9 +424,10 @@ export function Home({ onOpenRoom }: HomeProps) {
       </div>
 
       <div className="relative z-10 mx-auto flex w-full max-w-[1040px] flex-1 flex-col">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#1f324a]/90 bg-[#08101e]/80 px-3.5 py-2 shadow-[0_10px_28px_rgba(0,0,0,0.45)] backdrop-blur-md">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e5bd65]/35 bg-[#e5bd65]/10 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-[#f2d282]">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#e5bd65]/40 bg-gradient-to-r from-[#e5bd65]/15 to-[#38d5ff]/10 px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#f4d88c]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#38d5ff] shadow-[0_0_6px_#38d5ff]" />
               {APP_DISPLAY_NAME}
             </span>
             {accountUser ? (
@@ -443,7 +444,7 @@ export function Home({ onOpenRoom }: HomeProps) {
                     setAuthMode("login");
                     setShowAuthModal(true);
                   }}
-                  className="cursor-pointer rounded-lg border border-[#38d5ff]/40 bg-[#38d5ff]/10 px-2.5 py-1 text-xs font-semibold text-[#38d5ff] hover:bg-[#38d5ff]/20"
+                  className="cursor-pointer rounded-lg border border-[#38d5ff]/45 bg-[#38d5ff]/12 px-2.5 py-1 text-xs font-semibold text-[#7dd3fc] transition hover:border-[#38d5ff] hover:bg-[#38d5ff]/22 hover:text-white"
                 >
                   Sign In
                 </button>
@@ -454,7 +455,7 @@ export function Home({ onOpenRoom }: HomeProps) {
                     setAuthMode("signup");
                     setShowAuthModal(true);
                   }}
-                  className="cursor-pointer rounded-lg border border-[#e5bd65]/40 bg-[#e5bd65]/10 px-2.5 py-1 text-xs font-semibold text-[#f2d282] hover:bg-[#e5bd65]/20"
+                  className="cursor-pointer rounded-lg border border-[#e5bd65]/45 bg-[#e5bd65]/12 px-2.5 py-1 text-xs font-semibold text-[#f4d88c] transition hover:border-[#e5bd65] hover:bg-[#e5bd65]/22 hover:text-white"
                 >
                   Create Account
                 </button>
@@ -572,27 +573,41 @@ export function Home({ onOpenRoom }: HomeProps) {
             />
           </div>
 
-          <p className="relative z-10 mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-[#94a3b8]">
+          <div className="relative z-10 mt-2 flex items-center justify-center gap-2">
+            <span className="h-1.5 w-1.5 rotate-45 rounded-[1px] bg-[#ef4444] shadow-[0_0_8px_#ef4444]" />
+            <span className="h-1.5 w-1.5 rotate-45 rounded-[1px] bg-[#38d5ff] shadow-[0_0_8px_#38d5ff]" />
+            <span className="h-1.5 w-1.5 rotate-45 rounded-[1px] bg-[#4ade80] shadow-[0_0_8px_#4ade80]" />
+            <span className="h-1.5 w-1.5 rotate-45 rounded-[1px] bg-[#facc15] shadow-[0_0_8px_#facc15]" />
+            <span className="h-1.5 w-1.5 rotate-45 rounded-[1px] bg-[#a855f7] shadow-[0_0_8px_#a855f7]" />
+          </div>
+
+          <p className="relative z-10 mx-auto mt-2.5 max-w-2xl text-sm leading-relaxed text-[#94a3b8]">
             Play Duel Masters {APP_SHORT_VERSION} in your browser. Duel online in 1v1 or 2v2, challenge built-in AI bots, master 12 Academy lessons, or explore 11 pre-made decks.
           </p>
 
           {/* Organized Hub Quick Actions */}
-          <div className="relative z-10 mx-auto mt-4 grid max-w-4xl grid-cols-2 gap-2.5 text-left sm:grid-cols-4">
+          <div className="relative z-10 mx-auto mt-4 grid max-w-4xl grid-cols-2 gap-3 text-left sm:grid-cols-4">
             <button
               type="button"
               onClick={() => {
                 playUiClickSound();
                 setShowPlayVsBot(true);
               }}
-              className="group cursor-pointer rounded-xl border border-[#38d5ff]/35 bg-[#0b1528]/85 p-3 transition hover:border-[#38d5ff] hover:bg-[#10203a]"
+              className="dm-hub-card group cursor-pointer p-3.5 hover:border-[#38d5ff]/80"
             >
+              <span aria-hidden="true" className="absolute inset-x-4 top-0 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[#38d5ff] to-transparent opacity-70" />
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#38d5ff]">
+                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#38d5ff]">
                   Solo & Bots
                 </span>
-                <span className="text-xs text-[#38d5ff]">🤖</span>
+                <span className="flex h-6 w-6 items-center justify-center rounded-md border border-[#38d5ff]/35 bg-[#38d5ff]/12 text-[#38d5ff]">
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="4" y="8" width="16" height="12" rx="3" />
+                    <path d="M12 4v4M9 13h.01M15 13h.01M9 17h6" />
+                  </svg>
+                </span>
               </div>
-              <div className="mt-1 text-sm font-bold text-white">Play vs Bot</div>
+              <div className="mt-1.5 text-sm font-bold text-white transition group-hover:text-[#7dd3fc]">Play vs Bot</div>
               <div className="text-[11px] text-[#94a3b8]">Beginner & Default AI</div>
             </button>
 
@@ -602,17 +617,18 @@ export function Home({ onOpenRoom }: HomeProps) {
                 playUiClickSound();
                 setShowTutorial(true);
               }}
-              className="group cursor-pointer rounded-xl border border-amber-400/35 bg-[#0b1528]/85 p-3 transition hover:border-amber-400 hover:bg-[#171f34]"
+              className="dm-hub-card group cursor-pointer p-3.5 hover:border-amber-400/80"
             >
+              <span aria-hidden="true" className="absolute inset-x-4 top-0 h-[2px] rounded-full bg-gradient-to-r from-transparent via-amber-400 to-transparent opacity-70" />
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#e5bd65]">
+                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#e5bd65]">
                   Academy
                 </span>
-                <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                <span className="rounded-md border border-amber-400/30 bg-amber-400/12 px-1.5 py-0.5 text-[10px] font-bold text-amber-200 tabular-nums">
                   {completedTutorialCount}/{TUTORIAL_LESSONS.length}
                 </span>
               </div>
-              <div className="mt-1 text-sm font-bold text-white">Tutorial Mode</div>
+              <div className="mt-1.5 text-sm font-bold text-white transition group-hover:text-[#f4d88c]">Tutorial Mode</div>
               <div className="text-[11px] text-[#94a3b8]">12 interactive lessons</div>
             </button>
 
@@ -623,15 +639,16 @@ export function Home({ onOpenRoom }: HomeProps) {
                 await ensureCardsLoaded();
                 setShowPremade(true);
               }}
-              className="group cursor-pointer rounded-xl border border-emerald-400/30 bg-[#0b1528]/85 p-3 transition hover:border-emerald-400 hover:bg-[#0e202c]"
+              className="dm-hub-card group cursor-pointer p-3.5 hover:border-emerald-400/80"
             >
+              <span aria-hidden="true" className="absolute inset-x-4 top-0 h-[2px] rounded-full bg-gradient-to-r from-transparent via-emerald-400 to-transparent opacity-70" />
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300">
                   Collection
                 </span>
-                <span className="text-[10px] font-bold text-emerald-200">{templates.length || 11} Decks</span>
+                <span className="rounded-md border border-emerald-400/30 bg-emerald-400/12 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200">{templates.length || 11} Decks</span>
               </div>
-              <div className="mt-1 text-sm font-bold text-white">Pre-Made & Builder</div>
+              <div className="mt-1.5 text-sm font-bold text-white transition group-hover:text-emerald-200">Pre-Made & Builder</div>
               <div className="text-[11px] text-[#94a3b8]">Starter decks & DM1: codes</div>
             </button>
 
@@ -647,15 +664,16 @@ export function Home({ onOpenRoom }: HomeProps) {
                 }
                 setShowHistory(true);
               }}
-              className="group cursor-pointer rounded-xl border border-purple-400/30 bg-[#0b1528]/85 p-3 transition hover:border-purple-400 hover:bg-[#181532]"
+              className="dm-hub-card group cursor-pointer p-3.5 hover:border-purple-400/80"
             >
+              <span aria-hidden="true" className="absolute inset-x-4 top-0 h-[2px] rounded-full bg-gradient-to-r from-transparent via-purple-400 to-transparent opacity-70" />
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-purple-300">
+                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-purple-300">
                   Player Record
                 </span>
-                <span className="text-[10px] font-bold text-purple-200">{historyRows.length}/10</span>
+                <span className="rounded-md border border-purple-400/30 bg-purple-400/12 px-1.5 py-0.5 text-[10px] font-bold text-purple-200 tabular-nums">{historyRows.length}/10</span>
               </div>
-              <div className="mt-1 text-sm font-bold text-white">Match History & Stats</div>
+              <div className="mt-1.5 text-sm font-bold text-white transition group-hover:text-purple-200">Match History & Stats</div>
               <div className="text-[11px] text-[#94a3b8]">PvP & Bot win rates</div>
             </button>
           </div>
