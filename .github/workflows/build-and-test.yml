@@ -1,4 +1,4 @@
-name: Duel Masters Online V1.0 BETA CI
+name: Build and Test
 on:
   push:
     branches: [develop, main, master, production]

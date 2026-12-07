@@ -2612,8 +2612,8 @@ func (m *Match) handleGraceExpired(p *PlayerReference) {
 	if connectedActive == 0 {
 		if pendingOtherGrace == 0 {
 			m.joinMu.Unlock()
-			m.Chat("Server", "All players disconnected — match ended with no winner.")
-			m.endMatch(nil, "All players disconnected — match ended with no winner.", true)
+			m.Chat("Server", "All players disconnected. Match ended with no winner.")
+			m.endMatch(nil, "All players disconnected. Match ended with no winner.", true)
 			return
 		}
 		// Another player still has remaining grace time; mark this player
@@ -2742,7 +2742,7 @@ func (m *Match) onSocketClose(s *server.Socket) {
 	p.graceTimer = time.AfterFunc(graceDur, func() { m.handleGraceExpired(p) })
 
 	m.pauseTimersForDisconnectLocked()
-	m.Chat("Server", fmt.Sprintf("%s disconnected — %ds to reconnect", p.Username, (p.GraceRemainingMs+999)/1000))
+	m.Chat("Server", fmt.Sprintf("%s disconnected (%ds to reconnect)", p.Username, (p.GraceRemainingMs+999)/1000))
 
 	if m.opening != nil {
 		m.broadcastOpeningLocked()

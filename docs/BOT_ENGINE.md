@@ -12,13 +12,13 @@ Duel Masters Online V1.0 BETA embeds a pure-Go, zero-external-API AI engine dire
 
 ### `beginner` (Approachable / Tutorial Opponent)
 - **RPS & Nominations**: Unbiased random choices among teammates / rock-paper-scissors.
-- **Mana Charging**: Prefers charging high-cost spells/cards or surplus duplicates early cleanly, stopping comfortably around medium mana.
+- **Mana Charging**: Prefers charging high-cost spells or surplus duplicates early, stopping around medium mana.
 - **Playing Cards**: Plays the lowest-cost legal creature or straightforward spell without multi-turn tempo optimization.
 - **Combat**: Skips favorable combat trades occasionally, prefers direct shield attacks when no huge untapped blockers sit across, and skips optional shields/triggers gracefully on Beginner pacing.
 - **Usage**: Powers all **12 Tutorial Academy live scenarios** and selectable Beginner PvE seats.
 
 ### `default` (Tactical Rule-Based Player)
-- **Exact Multiciv Mana Payment Solver (`solveManaPayment`)**: Computes exact valid subsets of untapped mana sources satisfying both total `ManaCost` and every required civilization in `ManaRequirement` (handling multicolor mana cards paying 1 civ requirement per card cleanly, preserving versatile multiciv mana sources for follow-up plays!).
+- **Exact Multiciv Mana Payment Solver (`solveManaPayment`)**: Computes valid subsets of untapped mana sources satisfying both total `ManaCost` and every required civilization in `ManaRequirement` (handling multicolor mana cards paying 1 civ requirement per card, while preserving versatile multiciv mana sources for follow-up plays).
 - **Tempo & Curve Play**: Scores legal plays by power-to-cost efficiency, Shield Triggers held in hand vs board development, evolution upgrades over matching races, and board removal timing (`Terror Pit`, `Holy Awe`, `Crimson Hammer`, `Natural Snare`, etc.).
 - **Smart Combat & Blocking**: Evaluates opponent tapped creatures for favorable destruction trades, calculates lethal shield + direct-attack sequences, breaks opponent shields in priority order, and holds high-value blockers/utility creatures untapping conservatively unless closing lethal.
 - **Prompt Handling & Mandatory-Attack Retry**: Handles every engine prompt variant (multi-select targets, yes/no optional triggers, single-card searches, unblockable/redirected attacks). If `endTurn` cancels due to mandatory attack modifiers (e.g., `"This creature attacks each turn if able"` like `Deadly Fighter Braid Claw` or `Slime Veil`), `bot_hooks.go` re-notifies the controller and `endTurnRejectedTurnID` forces an immediate legal attack retry, plus `cautiousTurns` stalemate breaker ensures games never soft-lock.
@@ -26,5 +26,5 @@ Duel Masters Online V1.0 BETA embeds a pure-Go, zero-external-API AI engine dire
 ## 3. Simulation Harness Verification (`sim/game/bot/sim_test.go`)
 
 Running against real registered cards (`DM-01` through `DM-12` + Promos) across all **11 pre-made 40-card decks**:
-- **100 seeded 1v1 matches** (`beginner vs default` & `default vs default`): **100 / 100 completed cleanly**, 0 panics, 0 stalls/soft-locks, averaging **17.7 turns**.
-- **10 seeded 2v2 Team Combat matches**: **10 / 10 completed cleanly**, 0 panics, 0 stalls.
+- **100 seeded 1v1 matches** (`beginner vs default` & `default vs default`): **100 / 100 completed**, 0 panics, 0 stalls/soft-locks, averaging **17.7 turns**.
+- **10 seeded 2v2 Team Combat matches**: **10 / 10 completed**, 0 panics, 0 stalls.

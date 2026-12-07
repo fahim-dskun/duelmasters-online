@@ -7,11 +7,11 @@
 | Go Unit, Integration, Engine & Card Tests | `cd sim && go test ./... -count=1` | Card sets (`tests/cards`), FX (`tests/fx`), engine invariants (`tests/action_channel_test.go`, `match`), DB layer (`db`), 11 pre-made decks & `DM1:` codec (`game/decks`), auth/accounts/bots/moderation/history/tutorial APIs (`api`) |
 | Go Bot Simulation Harness | `cd sim && go test ./game/bot -v -count=1` | Hidden-info `BotMatchView` isolation, multiciv mana solver, **100 seeded 1v1 matches + 10 seeded 2v2 matches** across all 11 pre-made decks (zero stalls/panics) |
 | Go Load & Footprint Test | `cd sim && go test ./tests -run TestLoadAndResourceFootprint -v` | Gzip compression ratio, concurrent `/api/rooms` burst, heap & goroutine footprint of 8 concurrent bot matches |
-| PostgreSQL Migration & Store Tests | `TEST_DATABASE_URL=... go test ./db ./api -count=1` | Runs cleanly in Linux CI against `postgres:16-alpine` service container |
+| PostgreSQL Migration & Store Tests | `TEST_DATABASE_URL=... go test ./db ./api -count=1` | Runs in Linux CI against `postgres:16-alpine` service container |
 | Go Race Detector | `cd sim && go test -race ./... -count=1 -timeout 300s` | Concurrency safety across WebSockets, match loop, lobbies, and bot workers (runs in Linux CI) |
 | TypeScript & Frontend Build | `npm run build --prefix packages/duel-interface && npm run build --prefix web` | Strict `tsc -b` + Vite production bundle |
-| Node Validation Tests | `node --test validation/*.test.mjs` | 18 unit tests: Web Audio synthesis & V3 volume/cues, `DM1:` codec & validation, card image base resolution, guest localStorage history cap/stats/tutorial isolation |
-| Playwright Browser Smoke | `python validation/arena-browser-smoke.py && python validation/lobby-browser-smoke.py` | Responsive (`1440x900`, `390x844`, `320x568`) UI checks, V3 footer links/text, Play vs Bot & Tutorial controls, zero horizontal overflow |
+| Node Validation Tests | `node --test validation/*.test.mjs` | 18 unit tests: Web Audio synthesis & volume/cues, `DM1:` codec & validation, card image base resolution, guest localStorage history cap/stats/tutorial isolation |
+| Playwright Browser Smoke | `python validation/arena-browser-smoke.py && python validation/lobby-browser-smoke.py` | Responsive (`1440x900`, `390x844`, `320x568`) UI checks, footer links/text, Play vs Bot & Tutorial controls, zero horizontal overflow |
 | Live Container E2E Smoke | `node validation/hosted-smoke.mjs` | Docker image boot, `/api/health` (`1.0.0-beta.1`), `/api/decks/templates` (11 decks), `/api/decks/code/*`, `/api/tutorial/start`, 1v1 & 2v2 WebSockets, RPS, turn clocks |
 
 ## 2. Measured Resource & Load Results (`TestLoadAndResourceFootprint`)

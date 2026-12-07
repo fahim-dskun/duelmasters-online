@@ -1,4 +1,4 @@
-# Duel Masters V1.1 — Arena update
+# Duel Masters V1.1: Arena update
 
 ## Start on Windows
 

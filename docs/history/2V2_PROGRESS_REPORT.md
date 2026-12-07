@@ -1,8 +1,8 @@
-# Duel Masters — Cooperative 2v2 development handoff
+# Duel Masters: Cooperative 2v2 development handoff
 
 **Revision 2 · Team Combat 2v2**  
 **Date:** November 30, 2026 (December 1 UTC)  
-**Baseline:** `duel-masters-2v2-improved.zip` (revision 1), based on the supplied `duel-masters-main.zip` and OpenCode/Qwen session.
+**Baseline:** `duel-masters-2v2-improved.zip` (revision 1), based on the supplied `duel-masters-main.zip` and prior conversion session.
 
 ## 1. Executive summary
 
@@ -19,9 +19,9 @@ The requested combat mechanics are implemented in both the rules engine and the 
 
 | Stage | Engineering estimate | Explanation |
 |---|---:|---|
-| Initial OpenCode archive | 30–35% | Four-seat structures had been started, but key engine, API and UI pathways were incomplete. Screenshot estimate was 35–40%. |
+| Initial archive | 30–35% | Four-seat structures had been started, but key engine, API and UI pathways were incomplete. Screenshot estimate was 35–40%. |
 | Revision 1 | ~65% | Estimate for the narrower parallel-lane adaptation; source syntax checked, builds and runtime not yet tested. |
-| Revision 2 | ~75–80% | Estimate for a production-ready cooperative 2v2 adaptation, with core combat implemented and focused offline integration tests passing. Full build, browser, comprehensive card-rule and reliability validation remain. |
+| Revision 2 | ~75–80% | Estimate for a production-ready cooperative 2v2 adaptation, with core combat implemented and focused offline integration tests passing. Full build, browser, card-rule and reliability validation remain. |
 
 These are qualitative engineering estimates, not measured percentages of game functionality or test pass rates. Revision 1 and revision 2 have different ruleset scopes. The new combat work has stronger evidence than syntax checks alone, but the current archive is still a development release, not a production-certified game.
 

@@ -5,7 +5,7 @@ Duel Masters Online V1.0 BETA uses PostgreSQL (`github.com/jackc/pgx/v5`) for op
 ## 1. Free-Tier & Scale-to-Zero Design
 
 - **Connection Pool Limits**: Default `DB_POOL_MAX_CONNS=4` (bounded `1..10`) and `MinConns: 0` so idle pools allow Neon compute instances to **scale to zero** automatically without artificial keep-alive traffic or frequent health checks.
-- **Timeouts & Resilience**: Context timeouts on connect (`10s`), query (`5s`), and migrations (`30s`). When `DATABASE_URL` is unset or PostgreSQL is temporarily unreachable, the Go backend falls back to `MemoryStore` / guest mode seamlessly so multiplayer rooms, bots, and tutorials continue working cleanly.
+- **Timeouts & Resilience**: Context timeouts on connect (`10s`), query (`5s`), and migrations (`30s`). When `DATABASE_URL` is unset or PostgreSQL is unreachable, the Go backend falls back to `MemoryStore` / guest mode so multiplayer rooms, bots, and tutorials continue working.
 - **No Unnecessary Writes**: Live game turns, card movements, and chat stay strictly in server RAM. PostgreSQL stores only accounts, sessions (SHA-256 token hashes), single-use recovery code hashes, deck card UUID lists + quantities (`<= 30` decks), match summaries (max `10` visible), categorized lifetime stats, and tutorial flags.
 
 ## 2. Environment Variables
@@ -28,7 +28,7 @@ Copy `.env.example` (never commit real `.env` secrets!):
 Migrations live in `sim/db/migrations/` (embedded into the Go binary via `//go:embed migrations/*.sql`). At startup (when `DATABASE_URL` is set):
 
 1. Connects via `DATABASE_URL_UNPOOLED` if present (otherwise `DATABASE_URL`).
-2. Acquires a PostgreSQL transaction/session advisory lock (`pg_advisory_lock`) to guard concurrent deploys cleanly.
+2. Acquires a PostgreSQL transaction/session advisory lock (`pg_advisory_lock`) to guard concurrent deploys.
 3. Applies any unapplied `*.sql` migration in lexical order inside a transaction and records it in `schema_migrations`.
 
 ### Core Tables (`001_init.sql`)

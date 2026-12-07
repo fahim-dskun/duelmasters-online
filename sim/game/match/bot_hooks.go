@@ -323,7 +323,7 @@ func (m *Match) checkAbandonmentWhenNoHumans() {
 	hasHumans := m.hasActiveHumansLocked()
 	m.joinMu.Unlock()
 	if !hasHumans {
-		m.Chat("Server", "All human players left the match — ending unattended bot match.")
+		m.Chat("Server", "All human players left the match. Ending unattended bot match.")
 		m.endMatchWithOutcome(nil, "All human players left the match.", "no_contest", false)
 	}
 }

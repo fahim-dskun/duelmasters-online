@@ -206,3 +206,10 @@ Before declaring the work complete, verify all of the following:
 - Empty, insufficient, stale, and cancelled selections cannot block the event loop.
 - No new unowned goroutine or unmatched `Player.Action` send/receive/close exists.
 - Focused, interaction, full-suite, and (when relevant) race tests pass.
+
+## Commit, PR, and Documentation Conventions
+
+- Use concise conventional commit messages (such as `feat: ...`, `fix: ...`, `docs: ...`, `chore: ...`).
+- Keep pull request titles, release titles, and workflow names concise and descriptive, with consistent version naming (`v1.0.0-beta.1` for tags, `Duel Masters Online v1.0 Beta` for release titles).
+- Write documentation and release notes in plain, direct English with consistent capitalization, avoiding marketing language and unnecessary em dashes.
+- Keep attribution for upstream projects, contributors, and development assistance in Credits or Acknowledgments sections rather than in commit or PR prefixes.

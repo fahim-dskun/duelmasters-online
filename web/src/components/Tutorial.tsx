@@ -149,7 +149,7 @@ export const TUTORIAL_LESSONS: readonly TutorialLessonDef[] = [
     mode: "live-engine",
     steps: [
       {
-        prompt: "Notice your Blocker creature on your field — press End Turn without tapping it so it can guard!",
+        prompt: "Notice your Blocker creature on your field. Press End Turn without tapping it so it can guard!",
         hint: "Tapped creatures CANNOT block during the opponent's turn!",
         highlightZone: "myPlayzone",
         check: (st) => !st.myTurn && st.me.playzone.some((c) => (c.flags & 1) === 0),
@@ -169,7 +169,7 @@ export const TUTORIAL_LESSONS: readonly TutorialLessonDef[] = [
     mode: "live-engine",
     steps: [
       {
-        prompt: "Pass turn so the Bot attacks your Shields — your shields are stocked with Shield Triggers!",
+        prompt: "Pass turn so the Bot attacks your Shields. Your shields are stocked with Shield Triggers!",
         hint: "When a Shield Trigger card is broken from shields, you may cast/summon it for FREE immediately!",
         highlightZone: "myShieldzone",
         check: (_st, fx) =>
@@ -201,7 +201,7 @@ export const TUTORIAL_LESSONS: readonly TutorialLessonDef[] = [
     mode: "live-engine",
     steps: [
       {
-        prompt: "Charge Tajimal, Vizier of Aqua into Mana Zone — notice dual-civ cards enter Mana TAPPED!",
+        prompt: "Charge Tajimal, Vizier of Aqua into Mana Zone (notice dual-civ cards enter Mana TAPPED).",
         hint: "Once untapped next turn, a Light/Water mana card can satisfy either Light OR Water requirements.",
         highlightZone: "myManazone",
         check: (st) => st.me.manazone.length >= 4,
@@ -237,7 +237,7 @@ export const TUTORIAL_LESSONS: readonly TutorialLessonDef[] = [
     steps: [
       {
         prompt: "Turn Rotation alternates teams cleanly: Team A Seat 1 → Team B Seat 1 → Team A Seat 2 → Team B Seat 2.",
-        hint: "Every duelist still owns their own Deck, 5 Shields, Hand, and Mana Zone — they are NEVER pooled!",
+        hint: "Every duelist still owns their own Deck, 5 Shields, Hand, and Mana Zone; they are NEVER pooled!",
       },
       {
         prompt: "Only a team whose BOTH players lose (0 shields + direct attack or deck-out) loses the match!",
@@ -562,7 +562,7 @@ export function Tutorial({
                               setQuizFeedback(`Correct! ${activeGuide.quizQuestion!.explanation}`);
                               void markDone(activeGuide);
                             } else {
-                              setQuizFeedback("Not quite — re-read the concept cards above and try again!");
+                              setQuizFeedback("Not quite. Re-read the concept cards above and try again!");
                             }
                           }}
                           className={`w-full rounded-lg border px-3 py-2 text-left text-xs transition ${

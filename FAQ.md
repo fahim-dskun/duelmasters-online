@@ -4,9 +4,9 @@
 
 **Do I have to create an account to play?** No. Registration is completely optional. Selecting **Continue as Guest** lets you play multiplayer 1v1/2v2, vs Bot matches, Interactive Tutorial Mode, build/import/export decks, browse all 11 pre-made decks, spectate, and keep local match history/stats in your browser.
 
-**How are accounts secured and what if I forget my password?** Passwords must be at least 15 characters (supporting spaces, Unicode, and long passphrases) and are hashed with salted Argon2id. Sessions use hashed tokens stored in PostgreSQL and `HttpOnly`/`Secure`/`SameSite` cookies with CSRF protection. Because there is no email service, **single-use Recovery Codes** are generated at signup (and can be regenerated in Account Settings). Store them somewhere safe—if you lose both your password and every unused recovery code, the account cannot be recovered.
+**How are accounts secured and what if I forget my password?** Passwords must be at least 15 characters (supporting spaces, Unicode, and long passphrases) and are hashed with salted Argon2id. Sessions use hashed tokens stored in PostgreSQL and `HttpOnly`/`Secure`/`SameSite` cookies with CSRF protection. Because there is no email service, **single-use Recovery Codes** are generated at signup (and can be regenerated in Account Settings). Store them somewhere safe: if you lose both your password and every unused recovery code, the account cannot be recovered.
 
-**How do AI Bots work? Do they cheat or call paid APIs?** Bots run 100% locally inside the Go backend using rule-based **Beginner** and **Default** decision heuristics (zero external AI APIs). Bots receive a hidden-info-filtered `BotMatchView` that strips opponent hands, face-down shields, and unrevealed decks—identical to what a human player can legally see.
+**How do the bots work? Do they cheat or call paid APIs?** Bots run locally inside the Go backend using rule-based **Beginner** and **Default** heuristics with no external AI APIs. Bots receive a hidden-info-filtered `BotMatchView` that strips opponent hands, face-down shields, and unrevealed decks, matching what a human player can legally see.
 
 **Do Tutorial matches or No Contest games affect my win rate?** No. Tutorial matches (`category: "tutorial"`), spectator sessions, and `"no_contest"` outcomes are excluded from lifetime statistics, and bot/tutorial matches skip external webhook notifications.
 
@@ -34,7 +34,7 @@
 
 **How do I update?** Edit and test locally, commit and push to GitHub. Render is set to deploy after CI checks pass. Avoid deploying during matches.
 
-**Where are my decks and player name saved?** As a Guest, your profile, decks, volume, tutorial progress, stats, and recent history (last 10) live in browser `localStorage` scoped to the origin. If you create an optional account on a server with PostgreSQL enabled, your saved decks (up to 30), avatar, display name, tutorial progress, stats, and recent history sync securely on the server—and you can migrate guest browser data right after signup or login. See [privacy](PRIVACY.md).
+**Where are my decks and player name saved?** As a Guest, your profile, decks, volume, tutorial progress, stats, and recent history (last 10) live in browser `localStorage` scoped to the origin. If you create an optional account on a server with PostgreSQL enabled, your saved decks (up to 30), avatar, display name, tutorial progress, stats, and recent history sync on the server, and you can import guest browser data right after signup or login. See [privacy](PRIVACY.md).
 
 **How do public rooms work?** Enter your player name on the home page, then browse the 1v1 and 2v2 sections. Click Join and confirm your seat. Public rooms refresh about every four seconds and are hidden when full, started, empty or expired. All players must be on the same running server.
 

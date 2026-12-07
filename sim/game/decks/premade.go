@@ -204,7 +204,7 @@ func init() {
 			ID:            "hard-silence",
 			Name:          "Hard Silence",
 			Civilizations: []string{"Light", "Water", "Darkness"},
-			Description:   "DM-10 theme deck showcasing Silent Skill creatures, multicivilization synergy, and defensive tempo.",
+			Description:   "DM-10 theme deck built around Silent Skill creatures, multicivilization synergy, and defensive tempo.",
 			Difficulty:    "intermediate",
 			Playstyle:     "Silent Skill & Tempo",
 			Status:        StatusOfficial,

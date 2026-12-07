@@ -1,8 +1,8 @@
-# Duel Masters — 2v2 conversion report
+# Duel Masters: 2v2 conversion report
 
 ## Purpose and scope
 
-This work continues the 2026-11-30 OpenCode/Qwen conversion in the supplied ZIP. The screenshot described the prior work as approximately 35–40% complete. Review of the ZIP confirmed that the new team structure and four-person duel history were only partially implemented, with large parts of the runtime, API and interface still hardwired to `Player1`/`Player2`.
+This work continues the 2026-11-30 conversion in the supplied ZIP. The screenshot described the prior work as approximately 35–40% complete. Review of the ZIP confirmed that the new team structure and four-person duel history were only partially implemented, with large parts of the runtime, API and interface still hardwired to `Player1`/`Player2`.
 
 The base project was already a sizable 1v1 simulator. Percentages below **refer to delivering a complete 2v2 adaptation**, not the percent of all Duel Masters cards already implemented in the original game.
 

@@ -1026,7 +1026,7 @@ export function Room({ roomId, onHome }: RoomProps) {
             </h1>
             <p className="mt-1 text-sm text-[#94a3b8]">
               {full
-                ? "Player seats are full — join as a spectator or wait for a seat to open."
+                ? "Player seats are full. Join as a spectator or wait for a seat to open."
                 : "Join an open seat or join the spectator gallery."}
             </p>
 

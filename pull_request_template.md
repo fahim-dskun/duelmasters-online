@@ -1,27 +1,25 @@
-## 📝 Summary
+## Summary
 
-Provide a brief summary of your changes and the motivation behind them.
+Provide a brief summary of your changes and why they are needed.
 
-## 🎴 New Cards Added
-
--
-
-## 🐞 Bugs Fixed
+## New cards added
 
 -
 
-## 🔧 Other Changes
+## Bugs fixed
 
 -
 
-## ✅ Checklist
+## Other changes
 
-Please confirm the following before submitting your PR:
+-
 
-- [x] I have read [CONTRIBUTING.md](https://github.com/sindreslungaard/duel-masters/blob/master/CONTRIBUTING.md)
-- [ ] The changes has been tested locally
-- [ ] Tests are written that covers the changes made and any bugs fixed (`./sim/tests`)
+## Checklist
 
-## 📸 Screenshots (if applicable)
+- [x] I have read [CONTRIBUTING.md](CONTRIBUTING.md)
+- [ ] Changes tested locally
+- [ ] Tests added for new cards or bug fixes (`./sim/tests`)
 
-If there are any visual changes to the frontend, please include some screenshots or screen recordings of it
+## Screenshots (if applicable)
+
+Include screenshots or recordings if the change affects the UI.

@@ -126,7 +126,7 @@ func (m *Match) armTurnTimerLocked(id uint64, remaining time.Duration) {
 				return
 			}
 			m.clockMu.Unlock()
-			m.Chat("Server", "Time is up — the turn passes automatically.")
+			m.Chat("Server", "Time is up. The turn passes automatically.")
 			m.endTurn(true)
 		}:
 		}
@@ -270,7 +270,7 @@ func (m *Match) endDecision(player *Player) {
 			if paused {
 				return
 			}
-			m.Chat("Server", "Time is up — the turn passes automatically.")
+			m.Chat("Server", "Time is up. The turn passes automatically.")
 			m.endTurn(true)
 		}:
 		}
@@ -382,7 +382,7 @@ func (m *Match) resumeTimersAfterDisconnectLocked() {
 			if paused {
 				return
 			}
-			m.Chat("Server", "Time is up — the turn passes automatically.")
+			m.Chat("Server", "Time is up. The turn passes automatically.")
 			m.endTurn(true)
 		}:
 		}

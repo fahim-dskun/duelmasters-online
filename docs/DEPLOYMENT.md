@@ -48,7 +48,7 @@ The automated smoke script can also be run against a disposable test service: `G
 
 ## 4. Updating the game
 
-Use OpenCode/VS Code in the local repository. Make changes on a branch, run tests, review the diff, then merge/push to `main` when no matches are running. Render is configured to deploy after checks pass. The website URL stays the same. Check Render's Events and Logs and the GitHub Actions result. If an update fails, inspect errors before retrying; if a deployed version is bad, use Render rollback and revert the problematic commit. Rollback/redeploy restarts may end active rooms. You can disable automatic deploys for scheduled release windows by editing `autoDeployTrigger: off` in the Blueprint.
+Use your editor (such as VS Code) in the local repository. Make changes on a branch, run tests, review the diff, then merge/push to `main` when no matches are running. Render is configured to deploy after checks pass. The website URL stays the same. Check Render's Events and Logs and the GitHub Actions result. If an update fails, inspect errors before retrying; if a deployed version is bad, use Render rollback and revert the problematic commit. Rollback/redeploy restarts may end active rooms. You can disable automatic deploys for scheduled release windows by editing `autoDeployTrigger: off` in the Blueprint.
 
 ## 5. itch.io (optional, later)
 
@@ -83,29 +83,29 @@ V1.0 BETA preserves zero-cost deployment on Render Free Tier while adding option
   - `TRUST_PROXY=true` (trusts Render/Cloudflare `X-Forwarded-*` headers)
   - `DB_POOL_MAX_CONNS=4` (keeps connections minimal for Neon Free Tier)
   - `MAX_ACTIVE_MATCHES=32`, `MAX_CONCURRENT_BOT_MATCHES=8`
-  - `GOMEMLIMIT=384MiB` (stays cleanly under Render's 512 MB RAM ceiling)
+  - `GOMEMLIMIT=384MiB` (stays under Render's 512 MB RAM ceiling)
   - `secret` (`generateValue: true` on Render)
-- **Manual / Dashboard Secrets** (`sync: false` — never commit these to Git!):
-  - `DATABASE_URL` — Neon pooled connection string (`-pooler...sslmode=require`)
-  - `DATABASE_URL_UNPOOLED` — Optional Neon direct connection string used cleanly for startup schema migrations
-  - `PUBLIC_BASE_URL` — Canonical URL (e.g., `https://duel.yourdomain.com`)
-  - `ALLOWED_ORIGINS` — Optional comma-separated additional origins
+- **Manual / Dashboard Secrets** (`sync: false`; never commit these to Git):
+  - `DATABASE_URL`: Neon pooled connection string (`-pooler...sslmode=require`)
+  - `DATABASE_URL_UNPOOLED`: Optional Neon direct connection string used for startup schema migrations
+  - `PUBLIC_BASE_URL`: Canonical URL (e.g., `https://duel.yourdomain.com`)
+  - `ALLOWED_ORIGINS`: Optional comma-separated additional origins
 
 ### 2. Neon PostgreSQL Free Setup
 
-See [DATABASE.md](DATABASE.md) for creating a Neon Free project, running migrations automatically on startup, scaling to zero without wake-up polling, and backing up with `pg_dump`. If `DATABASE_URL` is omitted or unreachable, the server logs a warning and starts in guest-only in-memory mode cleanly.
+See [DATABASE.md](DATABASE.md) for creating a Neon Free project, running migrations automatically on startup, scaling to zero without wake-up polling, and backing up with `pg_dump`. If `DATABASE_URL` is omitted or unreachable, the server logs a warning and starts in guest-only in-memory mode.
 
 ### 3. Cloudflare Registrar + Cloudflare Free DNS / Proxy / Security
 
 - **DNS**: Add a `CNAME` record pointing your subdomain (or flattened root `@`) to `<your-service>.onrender.com` with Cloudflare Proxy enabled (orange cloud).
 - **SSL/TLS**: Use Cloudflare **Full (strict)** SSL/TLS mode; Render issues valid origin TLS certificates for connected custom domains.
-- **WebSockets**: Enable **WebSockets** in Cloudflare Network settings (enabled by default on Free plans) so `/ws/{matchId}` upgrades cleanly.
+- **WebSockets**: Enable **WebSockets** in Cloudflare Network settings (enabled by default on Free plans) so `/ws/{matchId}` upgrades properly.
 - **Origin Validation**: Set `PUBLIC_BASE_URL=https://yourdomain.com` (and `ALLOWED_ORIGINS` if serving `www` + apex) plus `TRUST_PROXY=true`.
-- **Caching**: API JSON/auth routes carry `Cache-Control: no-store` (`no-store, private` for private/account/lobby endpoints) so Cloudflare does not cache sensitive responses; static `/api/cards` (`ETag` + `max-age=3600`) and hashed `/assets/*` bundles support fast edge caching cleanly.
+- **Caching**: API JSON/auth routes carry `Cache-Control: no-store` (`no-store, private` for private/account/lobby endpoints) so Cloudflare does not cache sensitive responses; static `/api/cards` (`ETag` + `max-age=3600`) and hashed `/assets/*` bundles support edge caching.
 
 ### 4. V1.0 BETA Smoke Verification
 
 After deploying, verify:
 1. `GET /api/health` returns `"version": "1.0.0-beta.1"`, `"webReady": true`, `"authEnabled": true` (if configured), and positive `cards` count.
-2. Guest Play vs Bot (1v1 & 2v2), Pre-Made Decks (11 decks), Tutorial Academy (12 lessons), and `DM1:` import/export work cleanly without login.
-3. Optional Sign Up displays single-use recovery codes, persists across reloads, migrates guest decks cleanly, and allows Account Deletion.
+2. Guest Play vs Bot (1v1 & 2v2), Pre-Made Decks (11 decks), Tutorial Academy (12 lessons), and `DM1:` import/export work without login.
+3. Optional Sign Up displays single-use recovery codes, persists across reloads, migrates guest decks, and allows Account Deletion.

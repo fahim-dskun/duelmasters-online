@@ -336,7 +336,7 @@ export function Home({ onOpenRoom }: HomeProps) {
               health.rooms === 1 ? "" : "s"
             } open`
           : healthError
-            ? "Game server offline — start duel-masters.exe"
+            ? "Game server offline (start duel-masters.exe)"
             : "Checking game server…"}
       </span>
     </span>

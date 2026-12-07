@@ -10,4 +10,4 @@ If you obtain an authorized collection of JPGs (including `backside.jpg`), put t
 
 Before publishing even a free public fan game, check the [Wizards fan content policy](https://company.wizards.com/en/legal/fancontentpolicy) and obtain any necessary permissions from applicable rights holders and asset providers. Its restrictions include certain uses of logos, marks and game mechanics. Attribution alone does not resolve rights. Do not assume the original third-party catalog or scan service grants permission for your distribution. If you cannot obtain permission, keep the project local while replacing restricted assets/content with properly licensed alternatives. Do not use a private repository as a substitute for permission to operate a public site.
 
-The V2.01 favicon is a resized 64×64 PNG derived from the supplied AI-generated `images/tab_bar.png`. No external logo download was used. Review it for trademark and artwork permissions before publishing.
+The V2.01 favicon is a resized 64×64 PNG derived from the supplied `images/tab_bar.png` asset. No external logo download was used. Review it for trademark and artwork permissions before publishing.

@@ -1,4 +1,4 @@
-# V1.0 BETA — Release (`1.0.0-beta.1`) — Public Launch, Modern UI, Accounts, AI Bots & Academy
+# v1.0.0-beta.1 (V1.0 BETA): Public Launch, UI Refresh, Accounts, Bots & Academy
 
 - **Modern Hub & Arena Overhaul, Link Embeds & Tab Favicon**:
   - Added rich Open Graph / Twitter preview banner (`og-banner.png`) and custom crisp `DM` geometric SVG/PNG browser favicons (`favicon.svg`, `favicon-32x32.png`, `apple-touch-icon.png`).
@@ -19,10 +19,10 @@
   - Retained up to 10 newest-first match summaries (`MatchHistoryModal`) and separated lifetime stats (`pvp_1v1`, `pvp_2v2`, `bot_beginner`, `bot_default`, `bot_mixed`, `mixed_teams`), excluding tutorials and `no_contest` matches, with Clear History preserving lifetime statistics and webhook delivery disabled for bot/tutorial matches.
 - **Host Moderation, UI/UX, Audio & Render/Cloudflare Optimization**:
   - Added host Kick moderation for lobby players and spectators (with room-scoped rejoin revocations and clear kicked notice) without interrupting in-match active duelists.
-  - Updated Footer (`Created by Dskun — Project GitHub · Discord · Based on Forked GitHub`, `Version 1.0 BETA`), Settings volume slider (`dm.volume.v1`), Settings -> Deck Builder modal stacking, Arena/Opening V1.0 BETA labels, and 11 new synthesized Web Audio cues (`battleEffects.ts`).
+  - Updated Footer (`Created by Dskun · Project GitHub · Discord · Based on Forked GitHub`, `Version 1.0 BETA`), Settings volume slider (`dm.volume.v1`), Settings -> Deck Builder modal stacking, Arena/Opening V1.0 BETA labels, and 11 new synthesized Web Audio cues (`battleEffects.ts`).
   - Added configurable response gzip compression (`middleware_gzip.go`), cache headers (`ETag`, `Cache-Control`), trust-proxy handling (`TRUST_PROXY`), and Render free-tier resource limits (`MAX_ACTIVE_MATCHES`, `MAX_CONCURRENT_BOT_MATCHES`, `GOMEMLIMIT=384MiB`).
 
-# V2.8 — Timers, Pause/Grace, Persistent Rooms, Spectators, Dynamic Power & Avatars
+# V2.8: Timers, Pause/Grace, Persistent Rooms, Spectators, Dynamic Power & Avatars
 
 - Added Rock-Paper-Scissors opening match logging (2v2 team representatives, per-round choices after both lock, ties/rematches, timeout auto-picks, winner/starter) retained across the match and reconnects.
 - Changed default room visibility from Private to Public while keeping Private rooms unlisted via invite links.
@@ -37,7 +37,7 @@
 - Added original SVG anime-inspired fantasy avatars (`dm.avatar.v1`) and a cross-view Settings modal (Home, Room, Duel) for profile, avatars, decks, and sound.
 - Updated package versions, health API (`"2.8"`), documentation, smoke fixtures, and Go + Node regression tests.
 
-# V2.5 — Opening ritual and timed turns
+# V2.5: Opening ritual and timed turns
 
 - Added server-controlled rock-paper-scissors to both browser room modes, with private locked moves, ten-second fallback, tie replays and animated reveal.
 - Added 2v2 team nominations and random resolution of conflicting votes; existing cyclic seat order is retained.
@@ -45,7 +45,7 @@
 - Added glowing hand icons and synthesized wind sounds using the existing mute preference.
 - Updated the homepage subtitle, project GitHub link, release metadata, instructions and tests; retained V2.01 features.
 
-# V2.01 — Public room directory and release preparation
+# V2.01: Public room directory and release preparation
 
 - Replaced the star favicon with a resized supplied arena emblem.
 - Added public/private visibility to room creation; private remains the default.

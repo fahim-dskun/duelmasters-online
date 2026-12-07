@@ -18,7 +18,7 @@ export function Footer({ statusText, className = "" }: FooterProps) {
             <span className="font-semibold text-[#e5bd65]">Dskun</span>
           </span>
           <span aria-hidden="true" className="text-[#475569]">
-            —
+            ·
           </span>
           <a
             href="https://github.com/fahim-dskun/duelmasters-online"
