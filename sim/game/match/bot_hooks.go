@@ -427,13 +427,13 @@ func (m *Match) isTurnInputStep() bool {
 
 func (m *Match) hasActiveDecision() bool {
 	m.clockMu.Lock()
-	active := m.decisionActive
+	active := m.decisionActive && m.decisionPlayer != nil && !m.decisionPlayer.IsEliminated() && m.decisionPlayer.pendingAction() != nil
 	m.clockMu.Unlock()
 	if active {
 		return true
 	}
 	for _, p := range m.allPlayers() {
-		if p != nil && p.Player != nil && p.Player.pendingAction() != nil {
+		if p != nil && p.Player != nil && !p.Player.IsEliminated() && p.Player.pendingAction() != nil {
 			return true
 		}
 	}
@@ -845,7 +845,7 @@ func (m *Match) DebugState() string {
 	for _, ref := range m.allPlayers() {
 		if ref != nil && ref.Player != nil {
 			if pa := ref.Player.pendingAction(); pa != nil {
-				pendingDesc = append(pendingDesc, fmt.Sprintf("seat%d:%s", ref.Player.Turn, marshalActionDebug(pa)))
+				pendingDesc = append(pendingDesc, fmt.Sprintf("seat%d(elim=%v):%s", ref.Player.Turn, ref.Player.IsEliminated(), marshalActionDebug(pa)))
 			}
 		}
 	}

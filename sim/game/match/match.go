@@ -692,6 +692,9 @@ func (m *Match) ResolveShieldTriggers(shieldTriggers []*Card, source *Card) {
 func (m *Match) resolveOwnedShieldTriggers(shieldTriggers []*Card, source *Card, owner *Player) {
 
 	for len(shieldTriggers) > 0 && !m.IsEnding() {
+		if owner == nil || owner.IsEliminated() {
+			return
+		}
 
 		// we broadcast state here as it's needed to move the cards to the hand and
 		// after each used shieldtrigger
@@ -711,84 +714,89 @@ func (m *Match) resolveOwnedShieldTriggers(shieldTriggers []*Card, source *Card,
 			}
 		}
 
-		if ctx.Cancelled() || len(playableShieldTriggers) == 0 {
+		if ctx.Cancelled() || len(playableShieldTriggers) == 0 || owner.IsEliminated() {
 			return
 		}
 
-		player := owner
-		opponent := m.Opponent(player)
-
-		m.Wait(opponent, "Waiting for your opponent to make an action")
-
-		m.NewActionFullList(
-			player,
-			playableShieldTriggers,
-			1,
-			1,
-			"Shield trigger! If those cards are playable you can do so for free one at a time.",
-			true,
-			event.UnplayableCards,
-		)
-
-		for {
-
-			action := player.NextAction()
-
-			if action.Cancel {
-				m.CloseAction(player)
-				m.EndWait(opponent)
-				return
-			}
-
-			if len(action.Cards) != 1 {
-				m.DefaultActionWarning(player)
-				continue
-			}
-
-			var card *Card
-			for _, shieldTrigger := range playableShieldTriggers {
-				if shieldTrigger.ID == action.Cards[0] {
-					card = shieldTrigger
-				}
-			}
-
-			if card == nil || card.Zone != HAND {
-				m.DefaultActionWarning(player)
-				continue
-			}
-
-			if card.HasCondition(cnd.Spell) {
-				m.CastSpell(card, true)
-			} else {
-				card.Player.MoveCard(card.ID, HAND, BATTLEZONE, "shield_trigger")
-			}
-
-			// Eliminate all shield triggers from that list that are not in hand anymore for any reason.
-			// We need to also make sure to specifically eliminate the played card, for the cases where the card
-			// can return itself to the hand. e.g. a card with bounce that can bounce itself back to hand.
-			var stillValidShieldtriggers []*Card
-			for _, shieldTrigger := range shieldTriggers {
-				if shieldTrigger.Zone == HAND && shieldTrigger != card {
-					stillValidShieldtriggers = append(stillValidShieldtriggers, shieldTrigger)
-				}
-			}
-			shieldTriggers = stillValidShieldtriggers
-
-			m.HandleFx(NewContext(m, &ShieldTriggerPlayedEvent{
-				Card:   card,
-				Source: source.ID,
-			}))
-
-			m.CloseAction(card.Player)
-
-			break
-
+		var keepGoing bool
+		shieldTriggers, keepGoing = m.promptOneShieldTrigger(owner, shieldTriggers, playableShieldTriggers, event.UnplayableCards, source)
+		if !keepGoing {
+			return
 		}
-
-		m.EndWait(opponent)
-
 	}
 
+}
+
+func (m *Match) promptOneShieldTrigger(
+	player *Player,
+	shieldTriggers []*Card,
+	playableShieldTriggers []*Card,
+	unplayableCards []*Card,
+	source *Card,
+) ([]*Card, bool) {
+	opponent := m.Opponent(player)
+
+	m.Wait(opponent, "Waiting for your opponent to make an action")
+	defer m.EndWait(opponent)
+
+	m.NewActionFullList(
+		player,
+		playableShieldTriggers,
+		1,
+		1,
+		"Shield trigger! If those cards are playable you can do so for free one at a time.",
+		true,
+		unplayableCards,
+	)
+	defer m.CloseAction(player)
+
+	for {
+		action := player.NextAction()
+
+		if action.Cancel {
+			return shieldTriggers, false
+		}
+
+		if len(action.Cards) != 1 {
+			m.DefaultActionWarning(player)
+			continue
+		}
+
+		var card *Card
+		for _, shieldTrigger := range playableShieldTriggers {
+			if shieldTrigger.ID == action.Cards[0] {
+				card = shieldTrigger
+			}
+		}
+
+		if card == nil || card.Zone != HAND {
+			m.DefaultActionWarning(player)
+			continue
+		}
+
+		if card.HasCondition(cnd.Spell) {
+			m.CastSpell(card, true)
+		} else {
+			card.Player.MoveCard(card.ID, HAND, BATTLEZONE, "shield_trigger")
+		}
+
+		// Eliminate all shield triggers from that list that are not in hand anymore for any reason.
+		// We need to also make sure to specifically eliminate the played card, for the cases where the card
+		// can return itself to the hand. e.g. a card with bounce that can bounce itself back to hand.
+		var stillValidShieldtriggers []*Card
+		for _, shieldTrigger := range shieldTriggers {
+			if shieldTrigger.Zone == HAND && shieldTrigger != card {
+				stillValidShieldtriggers = append(stillValidShieldtriggers, shieldTrigger)
+			}
+		}
+
+		m.HandleFx(NewContext(m, &ShieldTriggerPlayedEvent{
+			Card:   card,
+			Source: source.ID,
+		}))
+
+		return stillValidShieldtriggers, true
+	}
 }
 
 func (m *Match) activeTeamPlayer(team int) *Player {
@@ -854,6 +862,7 @@ func (m *Match) EliminatePlayer(loser *Player, preferredWinner *Player, knockedO
 	})
 
 	if !teamEliminated {
+		m.CloseAction(loser)
 		m.ReportActionInChat(loser, knockedOutMsg)
 		m.BroadcastState()
 		return
@@ -926,6 +935,7 @@ func (m *Match) resignPlayer(p *PlayerReference) {
 		if m.IsEnding() {
 			return
 		}
+		m.CloseAction(p.Player)
 		m.ReportActionInChat(p.Player, knockedOutMsg)
 		if m.Turn == p.Player.Turn {
 			m.BeginNewTurn()
